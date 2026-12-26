@@ -222,14 +222,14 @@ const dc1=[["Samba 4.19 AD DC",'LDAP · Kerberos KDC · Global Catalog · SYSVOL
 ["kea-dhcp-ddns",'writes DHCP clients into DNS (TSIG key)'],
 ["kea-manager 1.8",'DHCP · DNS · AD · Status · Updates, port 80'],
 ["chrony NTP",'time source, signs time for domain members',1],
-["cron",'AD snapshot nightly at 01:30',1]];
+["cron",'AD snapshot 01:30 · SYSVOL to dns2 every 5 min',1]];
 const dc2=[["Samba 4.19 AD DC",'full replica of the directory · Global Catalog',1],
 ["BIND 9.18 DNS",'AD zones via DLZ · secondary copies of file zones'],
 ["Kea DHCPv4",'same scope · failover partner'],
 ["kea-dhcp-ddns",'takes over DNS updates when it hands out leases'],
 ["kea-manager 1.8",'same console on port 80'],
 ["chrony NTP",'time source for clients',1],
-["cron",'pulls SYSVOL from dns1 every 5 min',1]];
+["cron",'receives SYSVOL from dns1 every 5 min',1]];
 const fs=[["Samba file server (smbd)",'domain member · shares VOL1 and VOL2',1],
 ["winbind",'maps WOEPER users and groups (idmap rid)',1],
 ["VOL1 → K:  ·  VOL2 → L:",'/srv/data/vol1 · /srv/data/vol2 · group woeper'],
@@ -265,7 +265,7 @@ const cards=[["dns1","192.168.1.3 · first domain controller",[
 "<b>BIND 9</b> serves the same AD zones from its own Samba copy, and keeps secondary copies of the file zones, received from dns1.",
 "<b>Kea DHCPv4</b> is dns1's failover partner. It shares the lease database and takes over when dns1 stops answering.",
 "<b>kea-manager</b> runs here too, so dns2 can be managed even when dns1 is down.",
-"A <b>cron job</b> copies SYSVOL (Group Policy and logon scripts) from dns1 every 5 minutes, since Samba doesn't replicate SYSVOL by itself."]],
+"A <b>cron job on dns1</b> copies SYSVOL (Group Policy and logon scripts) to dns2 every 5 minutes, since Samba doesn't replicate SYSVOL by itself."]],
 ["wprsvr1","192.168.1.5 · file server",[
 "<b>Samba smbd</b> shares VOL1 and VOL2, copied from the old Windows server. Workstations map them as K: and L:.",
 "It is a <b>domain member</b>, not a DC: it holds no user database. For every logon it checks the user's Kerberos ticket and asks a DC through <b>winbind</b>.",
@@ -293,7 +293,7 @@ const ports=[["53","DNS (BIND)","dns1, dns2","everyone; zone transfers dns1 → 
 ["123","NTP (chrony)","dns1, dns2","clients, wprsvr1"],
 ["80","kea-manager console","dns1, dns2","your browser, the other console"],
 ["8001","Kea failover","dns1, dns2","the partner Kea only"],
-["22","ssh","all three","you; SYSVOL rsync dns2 → dns1"]];
+["22","ssh","all three","you; SYSVOL rsync and updates from dns1"]];
 document.getElementById('ports-b').innerHTML=ports.map(p=>`<tr>${p.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
 
 document.getElementById('cmds').textContent=`# AD health (on dns1 or dns2)

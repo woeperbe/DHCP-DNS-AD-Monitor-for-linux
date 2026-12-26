@@ -12,7 +12,11 @@ Console buttons: `DHCP | DNS | AD | Status | Updates`
 
 Plain Python 3 standard library, no extra packages; it talks to Kea, BIND and Samba with their own tools.
 
-An example of a complete setup (two domain controllers with DHCP failover and a Samba file server) is drawn in [docs/system-schematic.html](docs/system-schematic.html). Download it and open it in a browser.
+An example of a complete setup: two domain controllers with DHCP failover and a Samba file server.
+
+![System schematic](docs/system-schematic.png)
+
+The full page with explanations, failure scenarios, ports and backups: [docs/system-schematic.html](https://htmlpreview.github.io/?https://github.com/woeperbe/DHCP-DNS-AD-Monitor-for-linux/blob/main/docs/system-schematic.html).
 
 It runs on the server itself. You open it from any browser on your network.
 
