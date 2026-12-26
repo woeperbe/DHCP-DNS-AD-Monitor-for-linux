@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DHCP</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3' y='1' width='10' height='14' rx='1' fill='%23646b73'/%3E%3Crect x='5' y='3' width='6' height='2' fill='%23c8d3de'/%3E%3Ccircle cx='8' cy='11' r='2.2' fill='%2337a3ff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --chrome:#f0f0f0; --border:#a0a0a0; --light:#dadada; --sel:#cce8ff; --selb:#99d1ff; --hover:#e5f3ff;
+  --text:#000; --muted:#6d6d6d; --blue:#0066cc; --font:"Segoe UI",Tahoma,"Noto Sans",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:12px var(--font);color:var(--text);background:var(--chrome);overflow:hidden;user-select:none}
+input,select,button,textarea{font:12px var(--font)}
+#app{display:flex;flex-direction:column;height:100%}
+/* title + menu */
+#titlebar{height:30px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#fff;border-bottom:1px solid var(--light)}
+#titlebar .t{font-size:12px}
+#titlebar .right{margin-left:auto;display:flex;gap:12px;align-items:center;color:var(--muted)}
+#titlebar a{color:var(--blue);cursor:pointer;text-decoration:none}
+.cons{display:flex;border:1px solid #c5c5c5;margin-left:14px}
+.cons span{padding:2px 12px;cursor:pointer}
+.cons span.on{background:#0078d7;color:#fff}
+.cons span:not(.on):hover{background:var(--hover)}
+#menubar{display:flex;background:#fff;border-bottom:1px solid var(--light);padding:0 2px}
+#menubar .m{padding:3px 8px;cursor:default}
+#menubar .m:hover,#menubar .m.open{background:var(--hover);outline:1px solid var(--selb)}
+/* toolbar */
+#toolbar{display:flex;gap:1px;padding:3px 4px;border-bottom:1px solid var(--light);background:var(--chrome)}
+.tb{width:24px;height:22px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;background:none;padding:0;cursor:default}
+.tb:hover:not(:disabled){background:var(--hover);border-color:var(--selb)}
+.tb:disabled{opacity:.35}
+.tbsep{width:1px;background:#c8c8c8;margin:2px 4px}
+/* panes */
+#main{flex:1;display:flex;min-height:0;background:var(--chrome);padding:0}
+#tree{width:280px;min-width:150px;background:#fff;border-right:1px solid var(--border);overflow:auto;padding:2px 0}
+#splitter{width:4px;cursor:col-resize;background:var(--chrome)}
+#detail{flex:1;background:#fff;overflow:auto;border-left:1px solid var(--border);position:relative}
+#statusbar{height:22px;display:flex;align-items:center;gap:0;border-top:1px solid var(--light);background:var(--chrome)}
+#statusbar div{padding:0 10px;border-right:1px solid #d0d0d0;height:100%;display:flex;align-items:center;gap:5px}
+#statusbar .grow{flex:1}
+/* tree */
+.tn{display:flex;align-items:center;height:20px;white-space:nowrap;cursor:default;padding-right:6px}
+.tn .tw{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#555}
+.tn .ic{width:16px;height:16px;margin-right:4px;flex:none;position:relative}
+.tn .lb{padding:1px 3px;border:1px solid transparent}
+.tn:hover .lb{background:var(--hover)}
+.tn.sel .lb{background:var(--sel);border-color:var(--selb)}
+#tree:not(:focus-within) .tn.sel .lb{background:#d9d9d9;border-color:#d9d9d9}
+/* list view */
+table.lv{border-collapse:collapse;width:100%;table-layout:auto}
+table.lv th{position:sticky;top:0;background:#fff;font-weight:normal;text-align:left;padding:3px 6px;border-right:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;color:#4c607a;white-space:nowrap;cursor:default}
+table.lv th:hover{background:#d9ebf9}
+table.lv th .ar{color:#888;font-size:9px;margin-left:4px}
+table.lv td{padding:1px 6px;white-space:nowrap;height:20px;border:1px solid transparent}
+table.lv td:first-child{display:flex;align-items:center;gap:5px}
+table.lv tr:hover td{background:var(--hover)}
+table.lv tr.sel td{background:var(--sel)}
+.ic{position:relative;display:inline-block;width:16px;height:16px;flex:none}
+.ic svg{display:block}
+.empty{color:var(--muted);text-align:center;padding:30px}
+.ov{position:absolute;left:-2px;bottom:-3px}
+/* context menu */
+.cm{position:fixed;z-index:1000;background:#f2f2f2;border:1px solid #979797;box-shadow:2px 2px 4px rgba(0,0,0,.25);padding:2px;min-width:180px}
+.cm .it{padding:4px 22px 4px 28px;position:relative;white-space:nowrap}
+.cm .it:hover:not(.dis){background:#91c9f7}
+.cm .it.dis{color:#a0a0a0}
+.cm .it.bold{font-weight:600}
+.cm .it .sub{position:absolute;right:6px}
+.cm .sp{height:1px;background:#d7d7d7;margin:3px 2px 3px 28px}
+/* dialogs */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.08);z-index:500;display:flex;align-items:center;justify-content:center}
+.dlg{background:var(--chrome);border:1px solid #6e8fb5;box-shadow:0 6px 24px rgba(0,0,0,.3);display:flex;flex-direction:column;max-width:96vw;max-height:94vh}
+.dlg .dt{height:30px;display:flex;align-items:center;padding:0 0 0 10px;background:#fff;gap:8px}
+.dlg .dt .x{margin-left:auto;width:44px;height:30px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.dlg .dt .x:hover{background:#e81123;color:#fff}
+.dlg .db{padding:10px 12px;overflow:auto}
+.dlg .df{display:flex;justify-content:flex-end;gap:7px;padding:10px 12px 12px}
+.btn{min-width:75px;height:23px;background:#e1e1e1;border:1px solid #adadad;padding:0 10px}
+.btn:hover:not(:disabled){background:#e5f1fb;border-color:#0078d7}
+.btn.def{border-color:#0078d7;box-shadow:inset 0 0 0 1px #0078d7}
+.btn:disabled{color:#a0a0a0;border-color:#bfbfbf}
+.tabs{display:flex;gap:0;margin-bottom:-1px;position:relative;z-index:1}
+.tab{padding:3px 10px;border:1px solid #d9d9d9;border-bottom:none;background:#f0f0f0;margin-right:-1px;margin-top:2px}
+.tab.on{background:#fff;border-color:#d9d9d9;margin-top:0;padding-bottom:5px}
+.tabp{background:#fff;border:1px solid #d9d9d9;padding:12px;min-height:200px}
+fieldset{border:1px solid #dcdcdc;margin:0 0 10px;padding:8px 10px 10px}
+legend{color:#0046d5;padding:0 3px}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.row label.l{width:120px;flex:none}
+input[type=text],input[type=password],input[type=number],select,textarea{border:1px solid #7a7a7a;height:22px;padding:1px 4px;background:#fff}
+textarea{height:auto}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#0078d7}
+input:disabled{background:#f0f0f0;color:#6d6d6d;border-color:#cccccc}
+.ipf{width:130px;font-family:Consolas,"DejaVu Sans Mono",monospace}
+.lst{border:1px solid #828790;background:#fff;overflow:auto}
+.lst .li{padding:1px 4px;white-space:nowrap;display:flex;gap:8px;align-items:center}
+.lst .li.sel{background:#0078d7;color:#fff}
+.lst .li.sel .muted{color:#dbe9ff}
+.note{color:#444;line-height:1.45}
+.muted{color:var(--muted)}
+/* wizard */
+.wz{width:540px;height:430px;display:flex;flex-direction:column;background:#fff}
+.wzh{background:#fff;border-bottom:1px solid #d5d5d5;padding:12px 16px 10px 20px;display:flex;align-items:flex-start;gap:10px;min-height:64px}
+.wzh h3{margin:0 0 4px;font-size:12px;font-weight:600}
+.wzh p{margin:0 0 0 16px;color:#333}
+.wzb{flex:1;background:var(--chrome);padding:14px 40px;overflow:auto}
+.wzw{flex:1;display:flex;background:#fff}
+.wzw .side{width:150px;background:linear-gradient(#1b5aa8,#3b8bd8);display:flex;align-items:flex-start;justify-content:center;padding-top:30px}
+.wzw .ct{flex:1;padding:22px 24px}
+.wzw h2{font-size:17px;font-weight:normal;margin:0 0 16px}
+.wzf{border-top:1px solid #d5d5d5;background:var(--chrome);padding:10px 12px;display:flex;justify-content:flex-end;gap:7px}
+/* message box */
+.mb{display:flex;gap:14px;align-items:flex-start;padding:10px 6px;min-width:330px;max-width:520px;background:#fff;margin:-10px -12px 0;padding:20px 20px}
+.mb .msg{white-space:pre-wrap;line-height:1.45;padding-top:6px}
+.mbf{background:var(--chrome)}
+/* login */
+#login{position:fixed;inset:0;background:linear-gradient(135deg,#0a3a6e,#1565c0 60%,#1e88e5);display:none;align-items:center;justify-content:center;z-index:2000}
+#login .box{background:#fff;width:340px;padding:26px 28px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+#login h1{font-size:18px;font-weight:normal;margin:10px 0 4px}
+#login .err{color:#c00;min-height:16px;margin:6px 0}
+.splash{color:var(--muted);padding:12px}
+.bar{height:14px;background:#e6e6e6;border:1px solid #bcbcbc;width:120px;display:inline-block;vertical-align:middle}
+.bar>i{display:block;height:100%;background:#06b025}
+pre.log{margin:0;font:11px Consolas,"DejaVu Sans Mono",monospace;white-space:pre-wrap;user-select:text;background:#fff;border:1px solid #828790;padding:6px;height:420px;overflow:auto}
+.kv td{padding:2px 8px 2px 0}
+.kv td:first-child{color:#333;width:200px}
+</style>
+<style id="darkcss">
+/* ---------- dark mode ---------- */
+html[data-theme=dark]{color-scheme:dark;
+  --chrome:#202020; --border:#3a3a3a; --light:#333; --sel:#0f3b5e; --selb:#2b6ea6; --hover:#2a2d30;
+  --text:#e4e4e4; --muted:#9b9b9b; --blue:#5aa9ff; --pane:#191919; --pane2:#262626; --ctl:#2b2b2b; --ctlb:#555}
+html[data-theme=dark] #titlebar,html[data-theme=dark] #menubar{background:#1c1c1c}
+html[data-theme=dark] .cons{border-color:#444}
+html[data-theme=dark] .tbsep{background:#444}
+html[data-theme=dark] .tb svg{filter:brightness(1.15)}
+html[data-theme=dark] #tree,html[data-theme=dark] #detail{background:var(--pane)}
+html[data-theme=dark] #statusbar div{border-right-color:#383838}
+html[data-theme=dark] .tn .tw{color:#aaa}
+html[data-theme=dark] #tree:not(:focus-within) .tn.sel .lb{background:#333;border-color:#333}
+html[data-theme=dark] table.lv th{background:var(--pane);color:#9fb6d3;border-color:#2e2e2e}
+html[data-theme=dark] table.lv th:hover{background:#243446}
+html[data-theme=dark] .cm{background:#2b2b2b;border-color:#4a4a4a;box-shadow:2px 2px 8px rgba(0,0,0,.6)}
+html[data-theme=dark] .cm .it:hover:not(.dis){background:#0f4c80}
+html[data-theme=dark] .cm .it.dis{color:#6a6a6a}
+html[data-theme=dark] .cm .sp{background:#444}
+html[data-theme=dark] .mask{background:rgba(0,0,0,.45)}
+html[data-theme=dark] .dlg{border-color:#3d5c80;box-shadow:0 8px 30px rgba(0,0,0,.7)}
+html[data-theme=dark] .dlg .dt{background:#1c1c1c}
+html[data-theme=dark] .btn{background:#333;border-color:#5a5a5a;color:var(--text)}
+html[data-theme=dark] .btn:hover:not(:disabled){background:#1d3a55;border-color:#3d8fd8}
+html[data-theme=dark] .btn.def{border-color:#3d8fd8;box-shadow:inset 0 0 0 1px #3d8fd8}
+html[data-theme=dark] .btn:disabled{color:#666;border-color:#444;background:#2a2a2a}
+html[data-theme=dark] .tab{background:#262626;border-color:#3d3d3d}
+html[data-theme=dark] .tab.on,html[data-theme=dark] .tabp{background:var(--pane);border-color:#3d3d3d}
+html[data-theme=dark] fieldset{border-color:#3d3d3d}
+html[data-theme=dark] legend{color:#6fb1ff}
+html[data-theme=dark] input[type=text],html[data-theme=dark] input[type=password],html[data-theme=dark] input[type=number],html[data-theme=dark] input[type=date],html[data-theme=dark] select,html[data-theme=dark] textarea{background:var(--ctl);color:var(--text);border-color:var(--ctlb)}
+html[data-theme=dark] input:focus,html[data-theme=dark] select:focus,html[data-theme=dark] textarea:focus{border-color:#3d8fd8}
+html[data-theme=dark] input:disabled{background:#242424;color:#7d7d7d;border-color:#3a3a3a}
+html[data-theme=dark] .lst{background:var(--pane);border-color:#4a4a4a}
+html[data-theme=dark] .lst .li.sel{background:#0f5a9c}
+html[data-theme=dark] .note{color:#c8c8c8}
+html[data-theme=dark] .wz,html[data-theme=dark] .wzh,html[data-theme=dark] .wzw,html[data-theme=dark] .mb{background:var(--pane)}
+html[data-theme=dark] .wzh{border-bottom-color:#3a3a3a}
+html[data-theme=dark] .wzh p{color:#c8c8c8}
+html[data-theme=dark] .wzf{border-top-color:#3a3a3a}
+html[data-theme=dark] .wzw .side{background:linear-gradient(#0e3566,#1d5a9e)}
+html[data-theme=dark] #login{background:linear-gradient(135deg,#06182e,#0b2f5a 60%,#124a85)}
+html[data-theme=dark] #login .box{background:#1f1f1f;box-shadow:0 10px 40px rgba(0,0,0,.7)}
+html[data-theme=dark] #login .err{color:#ff7a7a}
+html[data-theme=dark] .bar{background:#333;border-color:#555}
+html[data-theme=dark] pre.log{background:#141414;border-color:#444;color:#ddd}
+html[data-theme=dark] .kv td:first-child{color:#bbb}
+/* Status / Updates pages */
+html[data-theme=dark] .tile{background:var(--pane2);border-color:#3d3d3d}
+html[data-theme=dark] .tile:hover{border-color:#3d8fd8}
+html[data-theme=dark] .tile .s{color:#b5b5b5}
+html[data-theme=dark] .chk{background:var(--pane2);border-color:#3a3a3a}
+html[data-theme=dark] .chk td{border-bottom-color:#333}
+html[data-theme=dark] .chk td.d{color:#d0d0d0}
+html[data-theme=dark] .chk tr.err td.d{color:#ff8a80}
+html[data-theme=dark] .sbn.ok{background:#1b6634}html[data-theme=dark] .sbn.warn{background:#8f5e00}html[data-theme=dark] .sbn.err{background:#922019}
+html[data-theme=dark] .uhelp{background:var(--pane2);border-color:#3a3a3a;color:#cfcfcf}
+html[data-theme=dark] .uhelp b{color:#f0f0f0}
+html[data-theme=dark] .flowlbl{color:#aaa}
+/* colours written inline by the pages */
+html[data-theme=dark] [style*="background:#f3f3f3"],html[data-theme=dark] [style*="background:#fafafa"]{background:#2a2a2a!important}
+html[data-theme=dark] [style*="background:#f4f4f4"]{background:#262626!important;color:#e0e0e0}
+html[data-theme=dark] [style*="background:#fff"]{background:var(--pane)!important}
+html[data-theme=dark] [style*="border:1px solid #ccc"],html[data-theme=dark] [style*="border-bottom:1px solid #ddd"]{border-color:#3d3d3d!important}
+html[data-theme=dark] [style*="color:#9c1d17"],html[data-theme=dark] [style*="color:#c00"]{color:#ff8a80!important}
+html[data-theme=dark] [style*="color:#1f7a3d"],html[data-theme=dark] [style*="color:#060"]{color:#6fdc8c!important}
+html[data-theme=dark] [style*="color:#b57600"],html[data-theme=dark] [style*="color:#b36b00"]{color:#ffc15e!important}
+html[data-theme=dark] ::-webkit-scrollbar{width:12px;height:12px}
+html[data-theme=dark] ::-webkit-scrollbar-track{background:#1c1c1c}
+html[data-theme=dark] ::-webkit-scrollbar-thumb{background:#4a4a4a;border:3px solid #1c1c1c;border-radius:6px}
+html[data-theme=dark] ::-webkit-scrollbar-corner{background:#1c1c1c}
+#themeBtn{cursor:pointer;display:flex;align-items:center;color:var(--muted)}
+#themeBtn:hover{color:var(--blue)}
+</style>
+<script>
+/* apply the saved theme before the page draws, so it never flashes white */
+(function(){ let m = "auto"; try { m = localStorage.getItem("km-theme") || "auto"; } catch(e){}
+  const dark = m==="dark" || (m==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light"; })();
+</script>
+</head>
+<body>
+<div id="login"><div class="box">
+  <div id="loginIcon"></div>
+  <h1>DHCP Manager</h1>
+  <div class="muted" id="loginHost">Sign in to manage the DHCP server</div>
+  <div style="margin-top:16px">Password</div>
+  <input type="password" id="pw" style="width:100%;height:28px;margin-top:4px" autocomplete="current-password">
+  <div class="err" id="loginErr"></div>
+  <div style="display:flex;justify-content:flex-end"><button class="btn def" id="loginBtn">Sign in</button></div>
+</div></div>
+
+<div id="app" style="display:none">
+  <div id="titlebar"><span id="tIcon"></span><span class="t" id="tTitle">DHCP</span><div class="cons"><span data-c="dhcp" class="on">DHCP</span><span data-c="dns">DNS</span><span data-c="ad">AD</span><span data-c="status">Status</span><span data-c="updates">Updates</span></div>
+    <div class="right"><span id="themeBtn" title="Light / dark mode"></span><span id="whoHost"></span><a id="logoutLink">Sign out</a></div></div>
+  <div id="menubar">
+    <div class="m" data-m="file">File</div><div class="m" data-m="action">Action</div>
+    <div class="m" data-m="view">View</div><div class="m" data-m="help">Help</div>
+  </div>
+  <div id="toolbar"></div>
+  <div id="main">
+    <div id="tree" tabindex="0"></div>
+    <div id="splitter"></div>
+    <div id="detail" tabindex="0"></div>
+  </div>
+  <div id="statusbar"><div class="grow" id="sbMain">Ready</div><div id="sbSvc"></div><div id="sbTime"></div></div>
+</div>
+
+<script>
+"use strict";
+/* ===================================================================
+   Icons (16x16 inline SVG)
+   =================================================================== */
+const I = {
+  dhcp:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="2" width="9" height="12" rx="1" fill="#5b6570"/><rect x="2.5" y="4" width="6" height="1.6" fill="#cfd8e2"/><rect x="2.5" y="7" width="6" height="1.6" fill="#cfd8e2"/><circle cx="12" cy="10" r="3.4" fill="#1e88e5"/><path d="M10.4 10h3.2M12 8.4v3.2" stroke="#fff" stroke-width="1.1"/></svg>`,
+  server:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="1" width="10" height="14" rx="1" fill="#6b737c"/><rect x="4.5" y="3" width="7" height="1.6" fill="#d5dde6"/><rect x="4.5" y="6" width="7" height="1.6" fill="#d5dde6"/><circle cx="10.5" cy="12" r="1" fill="#7cfc00"/></svg>`,
+  ipv4:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="1.5" fill="#2b79c2"/><text x="8" y="11.3" font-size="8.5" font-family="Segoe UI,Arial" font-weight="700" fill="#fff" text-anchor="middle">v4</text></svg>`,
+  folder:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 3.5h5l1.3 1.5H15v8.5H1z" fill="#e8b54a"/><path d="M1 6h14v7.5H1z" fill="#f8d775"/></svg>`,
+  scope:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 3.5h5l1.3 1.5H15v8.5H1z" fill="#e8b54a"/><path d="M1 6h14v7.5H1z" fill="#f8d775"/><circle cx="10.5" cy="9.7" r="3" fill="#3d8fd6"/><path d="M7.5 9.7h6M10.5 6.7c-1.6 1.8-1.6 4.2 0 6M10.5 6.7c1.6 1.8 1.6 4.2 0 6" stroke="#cfe6fa" stroke-width=".7" fill="none"/></svg>`,
+  pool:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="3" fill="#4a90d9"/><rect x="2" y="6.5" width="12" height="3" fill="#6aa8e6"/><rect x="2" y="11" width="12" height="3" fill="#8fc1f1"/></svg>`,
+  leases:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2.5" y="1" width="11" height="14" fill="#fff" stroke="#7d8893"/><path d="M4.5 4h7M4.5 6.5h7M4.5 9h7M4.5 11.5h5" stroke="#3d8fd6" stroke-width="1.1"/></svg>`,
+  resv:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 3.5h5l1.3 1.5H15v8.5H1z" fill="#e8b54a"/><path d="M1 6h14v7.5H1z" fill="#f8d775"/><rect x="7.5" y="7.5" width="6" height="4" fill="#5b6570"/><rect x="8.3" y="8.2" width="4.4" height="2.4" fill="#9ed0ff"/></svg>`,
+  host:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="9" rx=".8" fill="#5b6570"/><rect x="2.7" y="3.2" width="10.6" height="6.6" fill="#9ed0ff"/><rect x="5" y="12" width="6" height="1.5" fill="#5b6570"/><rect x="3.5" y="13.5" width="9" height="1" fill="#8a939c"/></svg>`,
+  lease:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="2" width="13" height="9" rx=".8" fill="#5b6570"/><rect x="2.7" y="3.2" width="10.6" height="6.6" fill="#c9e7ff"/><rect x="5" y="12" width="6" height="1.5" fill="#5b6570"/></svg>`,
+  opts:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="1.5" width="12" height="13" fill="#fff" stroke="#7d8893"/><path d="M4 4.5l1 1 2-2M4 8.5l1 1 2-2M4 12.5l1 1 2-2" stroke="#2e9a2e" stroke-width="1.1" fill="none"/><path d="M8.5 5h4M8.5 9h4M8.5 13h4" stroke="#7d8893"/></svg>`,
+  opt:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="#fff" stroke="#7d8893"/><path d="M4.5 8l2 2 4-4.5" stroke="#2e9a2e" stroke-width="1.5" fill="none"/></svg>`,
+  excl:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="6" fill="#c9cfd6"/><path d="M4 4l8 8M12 4l-8 8" stroke="#d0312d" stroke-width="1.6"/></svg>`,
+  range:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="5" width="13" height="6" fill="#4a90d9"/><path d="M4 8h8" stroke="#fff"/></svg>`,
+  ok:`<svg width="9" height="9" viewBox="0 0 9 9"><circle cx="4.5" cy="4.5" r="4.2" fill="#1a9e1a" stroke="#fff" stroke-width=".8"/><path d="M2.4 4.6l1.4 1.4 2.8-3" stroke="#fff" stroke-width="1.2" fill="none"/></svg>`,
+  down:`<svg width="9" height="9" viewBox="0 0 9 9"><circle cx="4.5" cy="4.5" r="4.2" fill="#d0312d" stroke="#fff" stroke-width=".8"/><path d="M4.5 2v4.6M2.6 4.8l1.9 1.9 1.9-1.9" stroke="#fff" stroke-width="1.1" fill="none"/></svg>`,
+  pause:`<svg width="9" height="9" viewBox="0 0 9 9"><circle cx="4.5" cy="4.5" r="4.2" fill="#e8a317" stroke="#fff" stroke-width=".8"/><path d="M3.3 2.6v3.8M5.7 2.6v3.8" stroke="#fff" stroke-width="1.1"/></svg>`,
+  // message box / toolbar
+  err:`<svg width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#e81123"/><path d="M10.5 10.5l11 11M21.5 10.5l-11 11" stroke="#fff" stroke-width="2.6"/></svg>`,
+  info:`<svg width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#1e70cd"/><rect x="14.5" y="13" width="3" height="11" fill="#fff"/><circle cx="16" cy="9" r="1.8" fill="#fff"/></svg>`,
+  warn:`<svg width="32" height="32" viewBox="0 0 32 32"><path d="M16 2L31 29H1z" fill="#ffc83d" stroke="#d49a00"/><rect x="14.6" y="11" width="2.8" height="10" fill="#222"/><circle cx="16" cy="25" r="1.6" fill="#222"/></svg>`,
+  q:`<svg width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#1e70cd"/><text x="16" y="22.5" font-size="18" font-family="Segoe UI,Arial" font-weight="700" fill="#fff" text-anchor="middle">?</text></svg>`,
+  back:`<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#2b79c2"/><path d="M9.5 4.5L6 8l3.5 3.5" stroke="#fff" stroke-width="1.8" fill="none"/></svg>`,
+  fwd:`<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#2b79c2"/><path d="M6.5 4.5L10 8l-3.5 3.5" stroke="#fff" stroke-width="1.8" fill="none"/></svg>`,
+  up:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 4h5l1.3 1.5H15V14H1z" fill="#e8b54a"/><path d="M8 13V7M5.5 9.3L8 6.8l2.5 2.5" stroke="#1d5fa8" stroke-width="1.6" fill="none"/></svg>`,
+  treeTog:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" fill="#fff" stroke="#6d7680"/><rect x="2" y="3" width="4.5" height="10" fill="#c8ddf2"/></svg>`,
+  refresh:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6" stroke="#1a9e1a" stroke-width="1.8" fill="none"/><path d="M12.8 1.6v3.6H9.2" fill="#1a9e1a" stroke="#1a9e1a" stroke-width="1.2"/></svg>`,
+  export:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="1.5" width="9" height="13" fill="#fff" stroke="#6d7680"/><path d="M8 8h7M12.5 5.5L15 8l-2.5 2.5" stroke="#1a9e1a" stroke-width="1.5" fill="none"/></svg>`,
+  props:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="1.5" width="12" height="13" fill="#fff" stroke="#6d7680"/><rect x="4" y="4" width="8" height="1.4" fill="#6d7680"/><rect x="4" y="7" width="8" height="1.4" fill="#6d7680"/><rect x="4" y="10" width="5" height="1.4" fill="#6d7680"/></svg>`,
+  help:`<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1e70cd"/><text x="8" y="12" font-size="10" font-family="Segoe UI,Arial" font-weight="700" fill="#fff" text-anchor="middle">?</text></svg>`,
+  start:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5l10 5.5-10 5.5z" fill="#1a9e1a"/></svg>`,
+  stop:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" fill="#d0312d"/></svg>`,
+  pauseB:`<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3.5" y="3" width="3.2" height="10" fill="#2b79c2"/><rect x="9.3" y="3" width="3.2" height="10" fill="#2b79c2"/></svg>`,
+  restartB:`<svg width="16" height="16" viewBox="0 0 16 16"><path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2" stroke="#2b79c2" stroke-width="1.6" fill="none"/><path d="M5.5 5l3.5 3-3.5 3z" fill="#1a9e1a"/><path d="M12.4 2v3.2H9.2" stroke="#2b79c2" stroke-width="1.2" fill="none"/></svg>`,
+};
+function ico(name, overlay){
+  return `<span class="ic">${I[name]||""}${overlay?`<span class="ov">${I[overlay]}</span>`:""}</span>`;
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+
+/* ===================================================================
+   DHCP option catalogue (standard DHCPv4 options known to Kea)
+   =================================================================== */
+const OPTION_CATALOG = [
+  [2,"time-offset","Time Offset","int32","UTC offset in seconds"],
+  [3,"routers","Router","ips","Array of router addresses ordered by preference"],
+  [4,"time-servers","Time Server","ips","Array of time server addresses, by preference"],
+  [6,"domain-name-servers","DNS Servers","ips","Array of DNS servers, by preference"],
+  [7,"log-servers","Log Servers","ips","Array of MIT_LCS UDP log servers on subnet"],
+  [15,"domain-name","DNS Domain Name","string","DNS domain name for client resolutions"],
+  [23,"default-ip-ttl","Default IP Time-to-live","uint8","Default TTL for client's use on outgoing DGs"],
+  [26,"interface-mtu","MTU Option","uint16","MTU discovery size, must be >= 68"],
+  [28,"broadcast-address","Broadcast Address","ip","Broadcast address"],
+  [42,"ntp-servers","NTP Servers","ips","Addresses of Network Time Protocol servers"],
+  [44,"netbios-name-servers","WINS/NBNS Servers","ips","NBNS name servers, by preference"],
+  [46,"netbios-node-type","WINS/NBT Node Type","uint8","0x1 = B-node, 0x2 = P-node, 0x4 = M-node, 0x8 = H-node"],
+  [47,"netbios-scope","NetBIOS Scope ID","string","NetBIOS over TCP/IP scope ID"],
+  [66,"tftp-server-name","Boot Server Host Name","string","TFTP boot server host name"],
+  [67,"boot-file-name","Bootfile Name","string","Bootfile name"],
+  [69,"smtp-server","SMTP Servers","ips","SMTP servers, by preference"],
+  [70,"pop-server","POP3 Servers","ips","POP3 servers, by preference"],
+  [119,"domain-search","DNS Domain Search List","string","Comma-separated list of domain names, e.g. lan, home.lan"],
+  [121,"classless-static-route","Classless Static Routes","string","Format: 10.0.0.0/8 - 192.168.1.1, 172.16.0.0/12 - 192.168.1.2"],
+];
+const OPT_BY_CODE = Object.fromEntries(OPTION_CATALOG.map(o => [o[0], o]));
+const OPT_BY_NAME = Object.fromEntries(OPTION_CATALOG.map(o => [o[1], o]));
+function optMeta(o){
+  const m = (o.code != null && OPT_BY_CODE[o.code]) || (o.name && OPT_BY_NAME[o.name]);
+  if (m) return {code:m[0], name:m[1], label:m[2], type:m[3], desc:m[4]};
+  return {code:o.code, name:o.name, label:o.name||("Option "+o.code), type:"raw", desc:"Custom option"};
+}
+const pad3 = n => String(n ?? "").padStart(3,"0");
+
+/* ===================================================================
+   IP helpers
+   =================================================================== */
+const ipRe = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const isIp = s => ipRe.test(String(s).trim());
+const ip2n = s => s.trim().split(".").reduce((a,b)=>a*256+(+b),0);
+const n2ip = n => [24,16,8,0].map(s=>Math.floor(n/2**s)%256).join(".");
+const lenToMask = l => n2ip(l===0?0:(2**32 - 2**(32-l)));
+function maskToLen(m){ if(!isIp(m)) return null; const n=ip2n(m); for(let l=0;l<=32;l++) if(ip2n(lenToMask(l))===n) return l; return null; }
+const cmpIp = (a,b) => ip2n(a)-ip2n(b);
+function fmtDur(sec){
+  if (sec == null) return "";
+  if (sec >= 4294967295) return "Unlimited";
+  const d=Math.floor(sec/86400), h=Math.floor(sec%86400/3600), m=Math.floor(sec%3600/60);
+  const p=[]; if(d) p.push(d+(d==1?" day":" days")); if(h) p.push(h+(h==1?" hour":" hours")); if(m||!p.length) p.push(m+(m==1?" minute":" minutes"));
+  return p.join(", ");
+}
+const fmtDate = t => { const d=new Date(t*1000); return d.toLocaleDateString()+" "+d.toLocaleTimeString(); };
+const macId = m => (m||"").replace(/[^0-9a-fA-F]/g,"").toLowerCase();
+
+/* ===================================================================
+   API
+   =================================================================== */
+function apiUrl(path, srv){
+  srv = srv || S.srv;
+  if (srv && srv!=="local" && path.startsWith("/api/") && !/^\/api\/(login|logout|session|servers)\b/.test(path))
+    return "/api/remote/"+srv+"/"+path.slice(5);
+  return path;
+}
+async function api(method, path, body, srv){
+  path = apiUrl(path, srv);
+  const r = await fetch(path, {method, headers:{"Content-Type":"application/json","X-Requested-With":"kea-manager"},
+                               body: body===undefined?undefined:JSON.stringify(body), credentials:"same-origin"});
+  let j = {}; try { j = await r.json(); } catch(e) {}
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Not logged in"); }
+  if (!r.ok) throw new Error(j.error || ("HTTP "+r.status));
+  return j;
+}
+
+/* ===================================================================
+   State
+   =================================================================== */
+const S = { console:"dhcp", saved:{}, srv:"local", servers:[{id:"local",name:"",kind:"local"}], ovs:{}, seen:new Set(), sel:"srv", expanded:new Set(["root","local~srv","local~v4"]), hist:[], fwd:[], list:null, listSel:new Set(),
+            sort:{}, leases:{}, stats:null, treeVisible:true, autoRefresh:0 };
+Object.defineProperty(S, "ov", {get(){ return S.ovs[S.srv]; }, set(v){ S.ovs[S.srv]=v; }});
+const ROOTS = new Set(["root","dnsroot","adroot","statroot","updroot"]);
+function XC(){ return S.console==="ad" ? ADC : S.console==="status" ? STC : S.console==="updates" ? UPC : null; }
+const full = (id, srv) => (ROOTS.has(id) || id.includes("~")) ? id : (srv||S.srv)+"~"+id;
+const splitId = f => ROOTS.has(f) ? [S.srv, f] : [f.slice(0,f.indexOf("~")), f.slice(f.indexOf("~")+1)];
+const srvInfo = sid => S.servers.find(x=>x.id===sid) || {id:sid, name:sid, kind:"added"};
+function withSrv(sid, fn){ const o=S.srv; S.srv=sid; try { return fn(); } finally { S.srv=o; } }
+const scopeById = id => S.ov.scopes.find(s => s.id == id);
+const scopeLabel = s => `Scope [${s.subnet.split("/")[0]}] ${s.name||""}`.trim();
+function svcOverlay(){ if (!S.ov || S.ov.error) return "down"; const v=S.ov.service; if(!v.running) return "down"; if(v.paused) return "pause"; return "ok"; }
+
+/* ===================================================================
+   Login
+   =================================================================== */
+function showLogin(){
+  $("#app").style.display="none"; $("#login").style.display="flex";
+  $("#loginIcon").innerHTML = I.server.replace('width="16" height="16"','width="44" height="44"');
+  setTimeout(()=>$("#pw").focus(),50);
+}
+async function doLogin(){
+  $("#loginErr").textContent="";
+  try { await api("POST","/api/login",{password:$("#pw").value}); $("#pw").value=""; $("#login").style.display="none"; start(); }
+  catch(e){ $("#loginErr").textContent=e.message; }
+}
+$("#loginBtn").onclick = doLogin;
+$("#pw").onkeydown = e => { if(e.key==="Enter") doLogin(); };
+$("#logoutLink").onclick = async () => { try{await api("POST","/api/logout");}catch(e){} location.reload(); };
+
+/* ===================================================================
+   Load / refresh
+   =================================================================== */
+async function loadServers(path, store){
+  try { S.servers = (await api("GET","/api/servers")).servers; } catch(e){ if (e.message==="Not logged in") throw e; }
+  const ids = S.servers.map(x=>x.id);
+  await Promise.all(ids.map(async sid => {
+    try { store[sid] = await api("GET", path, undefined, sid); }
+    catch(e){ if (e.message==="Not logged in") throw e; store[sid] = {error:e.message}; }
+  }));
+  Object.keys(store).forEach(k=>{ if(!ids.includes(k)) delete store[k]; });
+  if (!ids.includes(S.srv)) S.srv = "local";
+  for (const sid of ids) {            // show newly added servers expanded
+    const k = S.console+"|"+sid;
+    if (!S.seen.has(k)) { S.seen.add(k);
+      (S.console==="dns" ? ["dsrv","fwd","rev"] : ["srv","v4"]).forEach(n=>S.expanded.add(sid+"~"+n)); }
+  }
+}
+async function loadOverview(){
+  await loadServers("/api/overview", S.ovs);
+  const ov = S.ovs.local;
+  $("#whoHost").textContent = ov.fqdn || "";
+  document.title = "DHCP - " + (ov.hostname || "");
+  updateStatusBar();
+}
+function updateStatusBar(){
+  if (XC()) return XC().statusBar();
+  if (S.console==="dns") return DNS.statusBar();
+  if (!S.ov || S.ov.error) { $("#sbSvc").innerHTML = ico("stop") + esc(srvInfo(S.srv).name) + ": cannot connect"; return; }
+  const v = S.ov.service;
+  const fv = S.ov.failover || {};
+  const foTxt = fv.enabled ? ` &nbsp;·&nbsp; Failover: ${esc(fv.local_state_text || "not running")}` : "";
+  $("#sbSvc").innerHTML = ico(v.running?(v.paused?"pauseB":"start"):"stop") +
+    (S.servers.length>1 ? esc(S.ov.hostname)+": " : "") + (v.running ? (v.paused?"Paused":"Running") : "Stopped") + (v.version?` &nbsp;·&nbsp; Kea ${esc(v.version.replace(/^.*?(\d[\d.]+).*$/,"$1"))}`:"") + foTxt;
+  $("#sbTime").textContent = new Date().toLocaleTimeString();
+}
+async function refresh(keepMsg){
+  try {
+    if (S.console==="dns") await DNS.load(); else if (XC()) await XC().load(); else await loadOverview();
+    if (!nodeExists(S.sel)) { const p = parentOf(S.sel); if (p) S.sel = splitId(p)[1]; else { S.srv = S.ovs[S.srv] ? S.srv : "local"; S.sel = S.console==="dns"?"dsrv":XC()?XC().home:"srv"; } }
+    S.leases = {};
+    renderTree(); await renderDetail();
+    if (!keepMsg) setStatus("Ready");
+  } catch(e){ if (e.message!=="Not logged in") msgBox(e.message,"err"); }
+}
+function setStatus(t){ $("#sbMain").textContent = t; }
+
+/* ===================================================================
+   Tree
+   =================================================================== */
+function prefixTree(n, sid){ return {...n, id:full(n.id, sid), kids:(n.kids||[]).map(k=>prefixTree(k, sid))}; }
+function treeModel(){
+  if (XC()) return XC().treeModel();
+  const dnsC = S.console==="dns";
+  const store = dnsC ? DNS.ovs : S.ovs;
+  const kids = S.servers.filter(x=>store[x.id]).map(x => withSrv(x.id, () => {
+    const o = store[x.id];
+    const node = o.error ? {id:dnsC?"dsrv":"srv", label:`${x.name} (cannot connect)`, icon:"server", ov:"down"}
+                         : (dnsC ? DNS.tree() : serverTree());
+    return prefixTree(node, x.id);
+  }));
+  return dnsC ? {id:"dnsroot", label:"DNS", icon:"dnsRoot", kids} : {id:"root", label:"DHCP", icon:"dhcp", kids};
+}
+function serverTree(){
+  const ov = S.ov, so = svcOverlay();
+  const scopes = ov.scopes.map(s => ({
+    id:"scope:"+s.id, label:scopeLabel(s), icon:"scope", ov: s.error?"down":(s.active?null:"down"),
+    kids:[
+      {id:"pool:"+s.id, label:"Address Pool", icon:"pool"},
+      {id:"leases:"+s.id, label:"Address Leases", icon:"leases"},
+      {id:"resv:"+s.id, label:"Reservations", icon:"resv",
+        kids:s.reservations.slice().sort((a,b)=>cmpIp(a.ip,b.ip)).map(r=>({id:`res:${s.id}:${r.ip}`, label:`[${r.ip}] ${r.name||""}`, icon:"host"}))},
+      {id:"sopt:"+s.id, label:"Scope Options", icon:"opts"},
+    ]}));
+  return {id:"srv", label:(ov.fqdn && !ov.fqdn.startsWith("localhost")) ? ov.fqdn : ov.hostname, icon:"server", ov:so, kids:[
+      {id:"v4", label:"IPv4", icon:"ipv4", ov:so, kids:[...scopes, {id:"srvopt", label:"Server Options", icon:"opts"}]},
+    ]};
+}
+function flatNodes(n, parent, out=[]){ out.push({...n, parent}); (n.kids||[]).forEach(k=>flatNodes(k,n.id,out)); return out; }
+function nodeMap(){ return Object.fromEntries(flatNodes(treeModel(),null).map(n=>[n.id,n])); }
+const nodeExists = id => !!nodeMap()[full(id)];
+const parentOf = id => (nodeMap()[full(id)]||{}).parent;
+function renderTree(){
+  const t = $("#tree"); let h = "";
+  const walk = (n, depth) => {
+    const has = n.kids && n.kids.length, open = S.expanded.has(n.id);
+    h += `<div class="tn${full(S.sel)===n.id?" sel":""}" data-id="${esc(n.id)}" style="padding-left:${depth*16+2}px">
+      <span class="tw" data-tw="1">${has?(open?"&#9662;":"&#9656;"):""}</span>${ico(n.icon,n.ov)}<span class="lb">${esc(n.label)}</span></div>`;
+    if (has && open) n.kids.forEach(k => walk(k, depth+1));
+  };
+  walk(treeModel(), 0);
+  t.innerHTML = h;
+}
+$("#tree").addEventListener("mousedown", e => {
+  const n = e.target.closest(".tn"); if (!n) return;
+  const id = n.dataset.id;
+  if (e.target.closest("[data-tw]") && e.button===0) { toggle(id); return; }
+  if (e.button===0 || e.button===2) select(id);
+});
+$("#tree").addEventListener("dblclick", e => { const n=e.target.closest(".tn"); if(n && !e.target.closest("[data-tw]")) toggle(n.dataset.id); });
+$("#tree").addEventListener("contextmenu", e => {
+  e.preventDefault(); const n=e.target.closest(".tn"); if(!n) return;
+  showMenu(e.clientX, e.clientY, nodeActions(splitId(n.dataset.id)[1]));
+});
+$("#tree").addEventListener("keydown", e => {
+  const ids = $$(".tn",$("#tree")).map(n=>n.dataset.id), i = ids.indexOf(full(S.sel));
+  if (e.key==="ArrowDown" && i<ids.length-1) { select(ids[i+1]); e.preventDefault(); }
+  else if (e.key==="ArrowUp" && i>0) { select(ids[i-1]); e.preventDefault(); }
+  else if (e.key==="ArrowRight") { if(!S.expanded.has(full(S.sel))) toggle(full(S.sel)); }
+  else if (e.key==="ArrowLeft") { if(S.expanded.has(full(S.sel))) toggle(full(S.sel)); else if(parentOf(S.sel)) select(parentOf(S.sel)); }
+  else if (e.key==="Delete") { const a=nodeActions(S.sel).find(x=>x.key==="delete"); if(a&&!a.disabled) a.fn(); }
+  else if (e.key==="Enter") { const a=nodeActions(S.sel).find(x=>x.key==="props"); if(a) a.fn(); }
+});
+function toggle(id){ S.expanded.has(id)?S.expanded.delete(id):S.expanded.add(id); renderTree(); }
+async function select(id, noHist){
+  const f = full(id), cur = full(S.sel);
+  if (f === cur) { renderTree(); return; }
+  if (!noHist) { S.hist.push(cur); S.fwd = []; }
+  const [srv, loc] = splitId(f);
+  S.srv = srv; S.sel = loc; S.listSel = new Set();
+  let p = parentOf(f); while (p) { S.expanded.add(p); p = parentOf(p); }
+  renderTree(); renderToolbar(); await renderDetail();
+}
+
+/* ===================================================================
+   Detail (list views)
+   =================================================================== */
+function listView(cols, rows, opts={}){
+  // cols: [{k,label,w,sort?}], rows: [{id, icon, ov, cells:{k:v}, sortv:{k:v}}]
+  const key = S.sel+"|"+(opts.name||"");
+  const srt = S.sort[key] || {k:null,dir:1};
+  if (srt.k) rows = rows.slice().sort((a,b)=>{
+    const av=(a.sortv&&a.sortv[srt.k]!==undefined)?a.sortv[srt.k]:a.cells[srt.k], bv=(b.sortv&&b.sortv[srt.k]!==undefined)?b.sortv[srt.k]:b.cells[srt.k];
+    return (typeof av==="number"&&typeof bv==="number"? av-bv : String(av).localeCompare(String(bv),undefined,{numeric:true}))*srt.dir; });
+  S.list = {cols, rows, key, opts};
+  let h = `<table class="lv"><thead><tr>${cols.map(c=>`<th data-k="${c.k}" style="${c.w?`width:${c.w}px`:""}">${esc(c.label)}${srt.k===c.k?`<span class="ar">${srt.dir>0?"&#9650;":"&#9660;"}</span>`:""}</th>`).join("")}</tr></thead><tbody>`;
+  if (!rows.length) h += `<tr><td colspan="${cols.length}" class="empty" style="display:table-cell">${esc(opts.empty||"There are no items to show in this view.")}</td></tr>`;
+  for (const r of rows) {
+    h += `<tr data-id="${esc(r.id)}" class="${S.listSel.has(r.id)?"sel":""}">` + cols.map((c,i)=>`<td>${i===0?ico(r.icon,r.ov):""}${c.html?r.cells[c.k]:esc(r.cells[c.k])}</td>`).join("") + "</tr>";
+  }
+  return h + "</tbody></table>";
+}
+const D = $("#detail");
+D.addEventListener("click", e => {
+  const th = e.target.closest("th");
+  if (th && S.list) { const k=th.dataset.k, cur=S.sort[S.list.key]||{}; S.sort[S.list.key]={k,dir:cur.k===k?-cur.dir:1}; renderDetail(true); return; }
+});
+D.addEventListener("mousedown", e => {
+  const tr = e.target.closest("tbody tr[data-id]");
+  if (!tr) { if(e.target===D||e.target.closest(".empty")){ S.listSel.clear(); paintSel(); } return; }
+  const id = tr.dataset.id;
+  if (e.button===2 && S.listSel.has(id)) return;
+  if (e.ctrlKey || e.metaKey) S.listSel.has(id)?S.listSel.delete(id):S.listSel.add(id);
+  else S.listSel = new Set([id]);
+  paintSel();
+});
+D.addEventListener("dblclick", e => {
+  const tr = e.target.closest("tbody tr[data-id]"); if (!tr) return;
+  const acts = rowActions(tr.dataset.id); const a = acts.find(x=>x.bold) || acts.find(x=>x.key==="props"); if (a && !a.disabled) a.fn();
+});
+D.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const tr = e.target.closest("tbody tr[data-id]");
+  showMenu(e.clientX, e.clientY, tr ? rowActions(tr.dataset.id) : nodeActions(S.sel).filter(a=>!a.key||a.key!=="delete"));
+});
+D.addEventListener("input", e => {
+  if (e.target.id==="logflt") { DNS.logFilter = e.target.value; $("#logpre").innerHTML = DNS.filterLog(e.target.value); }
+});
+D.addEventListener("click", e => {
+  const q = e.target.closest(".logq"); if (!q) return;
+  e.preventDefault(); const i=$("#logflt"); i.value=q.dataset.q; i.dispatchEvent(new Event("input",{bubbles:true}));
+});
+D.addEventListener("keydown", e => {
+  if (!S.list) return;
+  const ids = S.list.rows.map(r=>r.id); const cur=[...S.listSel][0]; const i=ids.indexOf(cur);
+  if (e.key==="ArrowDown"){ S.listSel=new Set([ids[Math.min(ids.length-1,i+1)]]); paintSel(); e.preventDefault(); }
+  if (e.key==="ArrowUp"){ S.listSel=new Set([ids[Math.max(0,i-1)]]); paintSel(); e.preventDefault(); }
+  if (e.key==="Delete" && cur){ const a=rowActions(cur).find(x=>x.key==="delete"); if(a&&!a.disabled) a.fn(); }
+  if (e.key==="Enter" && cur){ const acts=rowActions(cur); const a=acts.find(x=>x.bold)||acts.find(x=>x.key==="props"); if(a) a.fn(); }
+});
+function paintSel(){ $$("tbody tr[data-id]",D).forEach(tr=>tr.classList.toggle("sel",S.listSel.has(tr.dataset.id))); renderToolbar(); }
+
+async function renderDetail(fromCache){
+  if (XC()) { const h = await XC().detail(fromCache); if (h===null) return; D.innerHTML = h; renderToolbar(); return; }
+  if (S.sel==="root" || S.sel==="dnsroot") {
+    const dnsC = S.console==="dns", store = dnsC ? DNS.ovs : S.ovs;
+    D.innerHTML = listView([{k:"n",label:"Name",w:320},{k:"s",label:"Status",w:160},{k:"t",label:"Type"}],
+      S.servers.map(x => { const o = store[x.id]||{}; const run = o.error ? null : (dnsC ? o.info?.running : o.service?.running);
+        return {id:x.id+"~"+(dnsC?"dsrv":"srv"), icon:"server", ov:o.error||!run?"down":"ok",
+          cells:{n:(o.fqdn && !o.fqdn.startsWith("localhost")) ? o.fqdn : (o.hostname || x.name), s:o.error?"Cannot connect":(run?"Running":"Stopped"), t:x.kind==="local"?"This server":x.kind==="partner"?"Failover partner":"Added server"}}; }));
+    renderToolbar(); return;
+  }
+  { const o = (S.console==="dns" ? DNS.ovs : S.ovs)[S.srv];
+    if (!o || o.error) { D.innerHTML = `<div class="mb" style="margin:20px">${I.err}<div class="msg">Cannot connect to ${esc(srvInfo(S.srv).name)}.\n\n${esc(o?o.error:"")}\n\nCheck that the server is on and that its DHCP/DNS Manager service is running, then press F5.</div></div>`; renderToolbar(); return; } }
+  if (S.console==="dns") { const h = await DNS.detail(fromCache); if (h===null) return; D.innerHTML = h; renderToolbar(); return; }
+  const id = S.sel, [kind, sid, rip] = id.split(":"), ov = S.ov;
+  const sc = sid ? scopeById(sid) : null;
+  let h = "";
+  if (id==="srv") {
+    h = listView([{k:"n",label:"Contents of DHCP Server",w:300},{k:"s",label:"Status"}],
+      [{id:"v4",icon:"ipv4",ov:svcOverlay(),cells:{n:"IPv4",s:ov.service.running?(ov.service.paused?"** Paused **":"** Active **"):"** Not running **"}}]);
+  } else if (id==="v4") {
+    const rows = ov.scopes.map(s=>({id:"scope:"+s.id, icon:"scope", ov:s.active?null:"down",
+      cells:{n:scopeLabel(s), s:s.error?"** Error **":(s.active?"** Active **":"** Inactive **"), d:s.error||s.description||""},
+      sortv:{n:ip2n(s.subnet.split("/")[0])}}));
+    rows.push({id:"srvopt",icon:"opts",cells:{n:"Server Options",s:"",d:""},sortv:{n:Infinity}});
+    h = listView([{k:"n",label:"Contents of DHCP Server",w:320},{k:"s",label:"Status",w:110},{k:"d",label:"Description"}], rows);
+  } else if (kind==="scope") {
+    h = listView([{k:"n",label:"Contents of Scope",w:300}],
+      [["pool","Address Pool","pool"],["leases","Address Leases","leases"],["resv","Reservations","resv"],["sopt","Scope Options","opts"]]
+        .map(([k,l,i],n)=>({id:k+":"+sid,icon:i,cells:{n:l},sortv:{n}})));
+  } else if (kind==="pool") {
+    const rows = [{id:"range:"+sid, icon:"range", cells:{a:sc.start,b:sc.end,d:"Address range for distribution"}, sortv:{a:ip2n(sc.start),b:ip2n(sc.end)}}];
+    sc.exclusions.forEach((x,i)=>rows.push({id:`excl:${sid}:${i}`, icon:"excl", cells:{a:x[0],b:x[1],d:"IP Addresses excluded from distribution"}, sortv:{a:ip2n(x[0]),b:ip2n(x[1])}}));
+    h = listView([{k:"a",label:"Start IP Address",w:140},{k:"b",label:"End IP Address",w:140},{k:"d",label:"Description"}], rows);
+  } else if (kind==="leases") {
+    if (!S.leases[sid] || !fromCache) {
+      D.innerHTML = `<div class="splash">Loading leases…</div>`;
+      try { S.leases[sid] = await api("GET",`/api/scopes/${sid}/leases`); }
+      catch(e){ D.innerHTML = `<div class="splash">${esc(e.message)}</div>`; return; }
+      if (S.sel !== id) return;
+    }
+    const L = S.leases[sid];
+    const rows = L.leases.map(l=>({id:"lease:"+sid+":"+l.ip, icon:l.type.startsWith("Reservation")?"host":"lease", ov:l.type==="Reservation (inactive)"?"down":null,
+      cells:{ip:l.ip,n:l.hostname||"",e:l.expires==="inactive"?"Reservation (inactive)":(l.expires==null?"Unlimited":fmtDate(l.expires)),
+             t:l.type.startsWith("Reservation")?"DHCP Reservation":(l.state===1?"Declined":l.state===2?"Expired-reclaimed":"DHCP"),
+             u:macId(l.mac)||l.client_id||"",d:l.description||""},
+      sortv:{ip:ip2n(l.ip),e:typeof l.expires==="number"?l.expires:Infinity}}));
+    h = listView([{k:"ip",label:"Client IP Address",w:140},{k:"n",label:"Name",w:170},{k:"e",label:"Lease Expiration",w:170},
+                  {k:"t",label:"Type",w:120},{k:"u",label:"Unique ID",w:130},{k:"d",label:"Description"}], rows,
+                  {empty:"There are no leases in this scope."});
+    if (L.source==="file") h += `<div class="splash">Showing leases from the lease file (live lease commands unavailable).</div>`;
+  } else if (kind==="resv") {
+    const rows = sc.reservations.map(r=>({id:`res:${sid}:${r.ip}`, icon:"host", cells:{n:`Reservation [${r.ip}] ${r.name||""}`}, sortv:{n:ip2n(r.ip)}}));
+    h = listView([{k:"n",label:"Reservations",w:400}], rows, {empty:"There are no reservations in this scope. Right-click Reservations and choose New Reservation."});
+  } else if (kind==="res") {
+    const r = sc.reservations.find(x=>x.ip===rip);
+    const rows = [["Reservation name",r.name],["IP address",r.ip],["MAC address",r.mac],["Description",r.description]]
+      .map(([a,b],i)=>({id:"rprop:"+i,icon:"opt",cells:{a,b:b||""},sortv:{a:i}}));
+    h = listView([{k:"a",label:"Property",w:200},{k:"b",label:"Value"}], rows);
+  } else if (kind==="sopt" || id==="srvopt") {
+    const opts = kind==="sopt" ? sc.options : ov.server.options;
+    const inherited = kind==="sopt" ? ov.server.options.filter(o=>!sc.options.some(x=>optMeta(x).code===optMeta(o).code)) : [];
+    const rows = opts.map((o,i)=>{ const m=optMeta(o); return {id:`opt:${i}`, icon:"opt",
+        cells:{n:`${pad3(m.code)} ${m.label}`,v:"Standard",d:o.data||"",p:"None"}, sortv:{n:m.code}}; })
+      .concat(inherited.map((o,i)=>{ const m=optMeta(o); return {id:`iopt:${i}`, icon:"opts",
+        cells:{n:`${pad3(m.code)} ${m.label}`,v:"Standard",d:o.data||"",p:"Server option"}, sortv:{n:m.code}}; }));
+    h = listView([{k:"n",label:"Option Name",w:220},{k:"v",label:"Vendor",w:90},{k:"d",label:"Value",w:260},{k:"p",label:"Policy Name"}], rows,
+      {empty: kind==="sopt"?"No scope options are configured. Right-click Scope Options and choose Configure Options.":"No server options are configured."});
+  }
+  D.innerHTML = h;
+  renderToolbar();
+}
+
+/* ===================================================================
+   Actions per node / per row
+   =================================================================== */
+function serverConsoleActions(id){
+  if (id==="root" || id==="dnsroot") return [{label:S.console==="dns"?"Connect to DNS Server...":"Add Server...", bold:true, fn:addServerDlg}];
+  const x = srvInfo(S.srv);
+  const o = (S.console==="dns" ? DNS.ovs : S.ovs)[S.srv];
+  if ((id==="srv"||id==="dsrv") && o && o.error)
+    return [{label:"Refresh", fn:()=>refresh()}, ...(x.kind==="added"?[{label:"Remove from Console", fn:()=>removeServer(x)}]:[])];
+  return null;
+}
+function nodeActions(id){
+  if (XC()) return XC().nodeActions(id);
+  const sa = serverConsoleActions(id);
+  if (sa && (id==="root"||id==="dnsroot")) return [...sa, {sep:true}, {label:"Refresh", key:"refresh", fn:()=>refresh()}, {label:"Export List...", fn:exportList}, {sep:true},
+      {label:S.console==="dns"?"About DNS Manager":"About DHCP Manager", fn:()=>S.console==="dns"?DNS.about():about()}];
+  if (sa) return sa;
+  const rem = srvInfo(S.srv).kind==="added" && (id==="srv"||id==="dsrv") ? [{sep:true},{label:"Remove from Console", fn:()=>removeServer(srvInfo(S.srv))}] : [];
+  if (S.console==="dns") return DNS.nodeActions(id).concat(rem);
+  const [kind, sid] = id.split(":"), ov = S.ov, v = ov.service;
+  const R = {label:"Refresh", key:"refresh", fn:()=>refresh()};
+  const E = {label:"Export List...", fn:exportList};
+  const sep = {sep:true};
+  if (id==="srv") return [...rem.slice(1), ...(rem.length?[sep]:[]),
+    {label:"Display Statistics...", fn:serverStats},
+    sep,
+    {label:"Backup...", fn:backupDlg}, {label:"Restore...", fn:backupDlg},
+    {label:"Import from Windows DHCP...", fn:importDhcpDlg},
+    {label:"View Service Log...", fn:logDlg},
+    sep,
+    {label:"All Tasks", sub:[
+      {label:"Start", disabled:v.running, fn:()=>svc("start")},
+      {label:"Stop", disabled:!v.running, fn:()=>svc("stop")},
+      {label:"Pause", disabled:!v.running||v.paused, fn:()=>svc("pause")},
+      {label:"Resume", disabled:!v.running||!v.paused, fn:()=>svc("resume")},
+      {label:"Restart", fn:()=>svc("restart")},
+    ]},
+    sep, R, E, sep, {label:"Properties", key:"props", fn:serverProps}];
+  if (id==="v4") return [
+    {label:"Display Statistics...", fn:serverStats}, sep,
+    {label:"New Scope...", bold:true, fn:newScopeWizard},
+    {label:"Configure Server Options...", fn:()=>optionsDlg(null)},
+    {label:"Import from Windows DHCP...", fn:importDhcpDlg},
+    sep,
+    ...(ov.failover.enabled
+      ? [{label:"Replicate Failover Configuration", fn:replicateNow}, {label:"Failover Status...", fn:()=>serverProps("Failover")}, {label:"Delete Failover...", fn:deleteFailover}]
+      : [{label:"Configure Failover...", fn:failoverWizard}]),
+    sep, R, E, sep, {label:"Properties", key:"props", fn:serverProps}];
+  const sc = sid ? scopeById(sid) : null;
+  if (kind==="scope") return [
+    {label:"Display Statistics...", fn:()=>scopeStats(sc)}, sep,
+    {label:sc.active?"Deactivate":"Activate", fn:()=>toggleScope(sc)}, sep,
+    {label:"Delete", key:"delete", fn:()=>deleteScope(sc)},
+    R, E, sep, {label:"Properties", key:"props", fn:()=>scopeProps(sc)}];
+  if (kind==="pool") return [{label:"New Exclusion Range...", bold:true, fn:()=>exclusionDlg(sc)}, sep, R, E];
+  if (kind==="leases") return [{label:"Delete all leases...", disabled:!v.running, fn:()=>deleteLeases(sc, null)}, sep, R, E];
+  if (kind==="resv") return [{label:"New Reservation...", bold:true, fn:()=>reservationDlg(sc)}, sep, R, E];
+  if (kind==="res") { const r=sc.reservations.find(x=>x.ip===id.split(":")[2]);
+    return [{label:"Delete", key:"delete", fn:()=>deleteReservations(sc,[r])}, R, sep, {label:"Properties", key:"props", fn:()=>reservationDlg(sc,r)}]; }
+  if (kind==="sopt") return [{label:"Configure Options...", bold:true, fn:()=>optionsDlg(sc)}, sep, R, E];
+  if (id==="srvopt") return [{label:"Configure Options...", bold:true, fn:()=>optionsDlg(null)}, sep, R, E];
+  return [R];
+}
+function rowActions(rid){
+  if (XC()) return XC().rowActions(rid);
+  if (rid.includes("~")) return [{label:"Open", bold:true, fn:()=>select(rid)}];
+  if (S.console==="dns") return DNS.rowActions(rid);
+  const [kind, sid, x] = rid.split(":");
+  const node = S.sel, [nk, nsid] = node.split(":");
+  if (["srv","v4","scope","pool","leases","resv","sopt","srvopt"].includes(kind) || (kind==="res" && nk!=="res"))
+    return openPlusActions(rid);
+  const sc = scopeById(nsid);
+  if (kind==="range") return [{label:"Properties", key:"props", bold:true, fn:()=>scopeProps(sc)}];
+  if (kind==="excl") return [{label:"Delete", key:"delete", fn:()=>deleteExclusions(sc)}];
+  if (kind==="lease") {
+    const sel = selectedLeases();
+    const canRes = sel.length===1 && sel[0].type==="DHCP";
+    return [{label:"Add to Reservation", disabled:!canRes, fn:()=>leaseToReservation(sc, sel[0])},
+            {sep:true}, {label:"Delete", key:"delete", disabled:!S.ov.service.running || !sel.some(l=>l.type!=="Reservation (inactive)"), fn:()=>deleteLeases(sc, sel)},
+            {sep:true}, {label:"Refresh", fn:()=>refresh()}];
+  }
+  if (kind==="opt") {
+    const scopeMode = nk==="sopt";
+    return [{label:"Properties", key:"props", bold:true, fn:()=>optionsDlg(scopeMode?sc:null)},
+            {label:"Delete", key:"delete", fn:()=>deleteOptions(scopeMode?sc:null)}];
+  }
+  if (kind==="iopt") return [{label:"Configure Server Options...", bold:true, fn:()=>optionsDlg(null)}];
+  if (kind==="rprop") return [{label:"Properties", key:"props", bold:true, fn:()=>{ const s=scopeById(nsid); reservationDlg(s, s.reservations.find(r=>r.ip===node.split(":")[2])); }}];
+  return [];
+}
+function openPlusActions(rid){
+  const acts = nodeActions(rid);
+  return [{label:"Open", bold:true, fn:()=>select(rid)}, {sep:true}, ...acts.filter(a=>a.label!=="Refresh"&&a.label!=="Export List...")];
+}
+function selectedLeases(){
+  const [, sid] = S.sel.split(":"); const L = S.leases[sid]; if(!L) return [];
+  return [...S.listSel].map(id=>L.leases.find(l=>"lease:"+sid+":"+l.ip===id)).filter(Boolean);
+}
+
+/* ===================================================================
+   Context menus
+   =================================================================== */
+let openMenus = [];
+function closeMenus(){ openMenus.forEach(m=>m.remove()); openMenus=[]; $$(".m.open").forEach(m=>m.classList.remove("open")); }
+function showMenu(x, y, items, level=0){
+  if (level===0) closeMenus(); else { openMenus.slice(level).forEach(m=>m.remove()); openMenus = openMenus.slice(0,level); }
+  const m = document.createElement("div"); m.className="cm";
+  items = items.filter((it,i,a)=>!(it.sep && (i===0 || a[i-1].sep || i===a.length-1)));
+  items.forEach(it => {
+    if (it.sep) { m.insertAdjacentHTML("beforeend",'<div class="sp"></div>'); return; }
+    const d = document.createElement("div");
+    d.className = "it"+(it.disabled?" dis":"")+(it.bold?" bold":"");
+    d.innerHTML = esc(it.label)+(it.sub?'<span class="sub">&#9656;</span>':"");
+    if (it.sub) d.onmouseenter = () => { const r=d.getBoundingClientRect(); showMenu(r.right-2, r.top-3, it.sub, level+1); };
+    else d.onmouseenter = () => { openMenus.slice(level+1).forEach(mm=>mm.remove()); openMenus=openMenus.slice(0,level+1); };
+    d.onclick = ev => { ev.stopPropagation(); if (it.disabled || it.sub) return; closeMenus(); it.fn && it.fn(); };
+    m.appendChild(d);
+  });
+  document.body.appendChild(m); openMenus.push(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(x, innerWidth-r.width-4)+"px"; m.style.top = Math.min(y, innerHeight-r.height-4)+"px";
+}
+document.addEventListener("mousedown", e => { if (!e.target.closest(".cm") && !e.target.closest("#menubar")) closeMenus(); });
+document.addEventListener("contextmenu", e => { if (!e.target.closest("#tree") && !e.target.closest("#detail") && !e.target.closest("input,textarea")) e.preventDefault(); });
+
+/* menu bar */
+function menuItems(m){
+  if (m==="file") return [...[["dhcp","DHCP"],["dns","DNS"],["ad","Active Directory Users and Computers"],["status","System Status"],["updates","Updates"]].filter(c=>c[0]!==S.console).map(c=>({label:"Switch to "+c[1]+" console", fn:()=>switchConsole(c[0])})), {sep:true},
+                          {label:"Import from Windows DHCP...", fn:importDhcpDlg},
+                          {label:"Import zones from Windows DNS...", fn:async()=>{ if(S.console!=="dns") await switchConsole("dns"); DNS.importDlg(); }}, {sep:true},
+                          {label:"Export DHCP configuration (backup file)...", fn:()=>location.href=apiUrl("/api/config/download")},
+                          {label:"DHCP Backup / Restore...", fn:backupDlg}, {sep:true}, {label:"Sign out", fn:()=>$("#logoutLink").click()}];
+  if (m==="action") { const sel=[...S.listSel]; return sel.length && document.activeElement===D ? rowActions(sel[0]) : nodeActions(S.sel); }
+  if (m==="view") return [{label:(S.treeVisible?"Hide":"Show")+" Console Tree", fn:toggleTreePane},
+    {label:"Auto-refresh", sub:[0,30,60,300].map(s=>({label:(S.autoRefresh===s?"\u2713 ":"\u2003 ")+(s?`Every ${s<60?s+" seconds":s/60+(s===60?" minute":" minutes")}`:"Off"), fn:()=>setAuto(s)}))},
+    {label:"Theme", sub:[["light","Light"],["dark","Dark"],["auto","Same as Windows / browser"]].map(t=>({label:(themeMode()===t[0]?"\u2713 ":"\u2003 ")+t[1], fn:()=>setTheme(t[0])}))},
+    {sep:true},{label:"Refresh", fn:()=>refresh()}];
+  if (m==="help") return [{label:"Help Topics", fn:helpDlg},{label:S.console==="dns"?"About DNS Manager":S.console==="ad"?"About Active Directory Users and Computers":S.console==="status"?"About System Status":S.console==="updates"?"About Updates":"About DHCP Manager", fn:()=>S.console==="dns"?DNS.about():XC()?XC().about():about()}];
+}
+$$("#menubar .m").forEach(el => el.addEventListener("mousedown", e => {
+  e.stopPropagation(); const wasOpen = el.classList.contains("open"); closeMenus(); if (wasOpen) return;
+  const r = el.getBoundingClientRect(); showMenu(r.left, r.bottom, menuItems(el.dataset.m)); el.classList.add("open");
+}));
+
+/* toolbar */
+function renderToolbar(){
+  const tb = $("#toolbar"); const dnsC = S.console==="dns", xc = XC();
+  if (xc ? !xc.ov : dnsC ? !DNS.ov : !S.ov) return;
+  const v = (dnsC||xc) ? {} : S.ov.service, [k] = S.sel.split(":");
+  const btns = [
+    ["back","Back",()=>{ if(S.hist.length){ S.fwd.push(full(S.sel)); select(S.hist.pop(),true);} }, !S.hist.length],
+    ["fwd","Forward",()=>{ if(S.fwd.length){ S.hist.push(full(S.sel)); select(S.fwd.pop(),true);} }, !S.fwd.length],
+    "|",
+    ["up","Up One Level",()=>{ const p=parentOf(S.sel); if(p) select(p); }, !parentOf(S.sel)],
+    ["treeTog","Show/Hide Console Tree",toggleTreePane,false],
+    "|",
+    ["refresh","Refresh",()=>refresh(),false],
+    ["export","Export List",exportList,false],
+    ["props","Properties",()=>{ const sel=[...S.listSel]; const a=(sel.length?rowActions(sel[0]):nodeActions(S.sel)).find(x=>x.key==="props"); a&&a.fn(); },
+      !(([...S.listSel].length?rowActions([...S.listSel][0]):nodeActions(S.sel)).some(x=>x.key==="props"))],
+    ["help","Help",helpDlg,false],
+  ];
+  if (dnsC) btns.push(...DNS.toolbar());
+  else if (xc) btns.push(...xc.toolbar());
+  else if (k==="srv" || k==="v4") btns.push("|",
+    ["start","Start the service",()=>svc("start"),v.running],
+    ["stop","Stop the service",()=>svc("stop"),!v.running],
+    ["pauseB","Pause the service",()=>svc("pause"),!v.running||v.paused],
+    ["restartB","Restart the service",()=>svc("restart"),false]);
+  tb.innerHTML = ""; 
+  btns.forEach(b => {
+    if (b==="|") { tb.insertAdjacentHTML("beforeend",'<div class="tbsep"></div>'); return; }
+    const el = document.createElement("button"); el.className="tb"; el.title=b[1]; el.innerHTML=I[b[0]]; el.disabled=b[3]; el.onclick=b[2]; tb.appendChild(el);
+  });
+}
+function toggleTreePane(){ S.treeVisible=!S.treeVisible; $("#tree").style.display=$("#splitter").style.display=S.treeVisible?"":"none"; }
+let autoTimer=null;
+function setAuto(s){ S.autoRefresh=s; clearInterval(autoTimer); if(s) autoTimer=setInterval(()=>{ if(!$(".mask")) refresh(true); }, s*1000); }
+
+/* splitter */
+(() => { let drag=false; $("#splitter").onmousedown=()=>{drag=true; document.body.style.cursor="col-resize";};
+  document.addEventListener("mousemove",e=>{ if(drag) $("#tree").style.width=Math.max(150,Math.min(innerWidth-200,e.clientX))+"px"; });
+  document.addEventListener("mouseup",()=>{drag=false; document.body.style.cursor="";}); })();
+
+function exportList(){
+  if (!S.list) return;
+  const q = v => /[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;
+  const csv = [S.list.cols.map(c=>q(c.label)).join(",")].concat(S.list.rows.map(r=>S.list.cols.map(c=>q(String(r.cells[c.k]??"").replace(/<[^>]+>/g,""))).join(","))).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download = (nodeMap()[full(S.sel)]?.label||"list").replace(/[^\w.\- \[\]]+/g,"_")+".csv"; a.click();
+}
+
+/* ===================================================================
+   Dialog framework
+   =================================================================== */
+function dialog({title, body, width, buttons=[], onShow, tabs, cls}){
+  return new Promise(resolve => {
+    const mask = document.createElement("div"); mask.className="mask";
+    const dlg = document.createElement("div"); dlg.className="dlg "+(cls||""); if (width) dlg.style.width=width+"px";
+    let inner = "";
+    if (tabs) {
+      inner = `<div class="tabs">${tabs.map((t,i)=>`<div class="tab${i?"":" on"}" data-t="${i}">${esc(t.name)}</div>`).join("")}</div>` +
+              tabs.map((t,i)=>`<div class="tabp" data-p="${i}" style="${i?"display:none":""}">${t.html}</div>`).join("");
+    } else inner = body;
+    dlg.innerHTML = `<div class="dt"><span>${esc(title)}</span><span class="x" title="Close">&#10005;</span></div>
+      <div class="db">${inner}</div><div class="df"></div>`;
+    mask.appendChild(dlg); document.body.appendChild(mask);
+    const close = v => { mask.remove(); document.removeEventListener("keydown", onKey, true); resolve(v); };
+    const ctx = { el:dlg, close, $:s=>dlg.querySelector(s), $$:s=>[...dlg.querySelectorAll(s)] };
+    $(".x",dlg).onclick = () => close(null);
+    const df = $(".df",dlg);
+    buttons.forEach(b => {
+      const el = document.createElement("button"); el.className="btn"+(b.def?" def":""); el.textContent=b.label; if(b.id) el.dataset.id=b.id;
+      el.onclick = async () => { if (b.fn) { try { const r = await b.fn(ctx); if (r!==false && b.close!==false) close(r===undefined?b.value:r); } catch(e){ msgBox(e.message,"err"); } } else close(b.value); };
+      df.appendChild(el);
+    });
+    if (!buttons.length) df.remove();
+    $$(".tab",dlg).forEach(t => t.onclick = () => { $$(".tab",dlg).forEach(x=>x.classList.toggle("on",x===t)); $$(".tabp",dlg).forEach(p=>p.style.display=p.dataset.p===t.dataset.t?"":"none"); });
+    const onKey = e => {
+      if (document.body.lastElementChild !== mask) return;
+      if (e.key==="Escape") { e.stopPropagation(); close(null); }
+      if (e.key==="Enter" && e.target.tagName!=="TEXTAREA" && e.target.tagName!=="BUTTON") { const d=$(".btn.def",dlg); if(d){ e.preventDefault(); d.click(); } }
+    };
+    document.addEventListener("keydown", onKey, true);
+    // drag by title
+    const dt=$(".dt",dlg); dt.onmousedown=e=>{ if(e.target.closest(".x"))return; const r=dlg.getBoundingClientRect(), ox=e.clientX-r.left, oy=e.clientY-r.top;
+      dlg.style.position="fixed"; const mv=ev=>{dlg.style.left=(ev.clientX-ox)+"px"; dlg.style.top=(ev.clientY-oy)+"px";};
+      const up=()=>{document.removeEventListener("mousemove",mv);document.removeEventListener("mouseup",up);}; document.addEventListener("mousemove",mv); document.addEventListener("mouseup",up); };
+    if (onShow) onShow(ctx);
+    { const f=dlg.querySelector("input:not([disabled]):not([type=radio]):not([type=checkbox]),select,textarea"); if(f) f.focus(); else $(".btn.def",dlg)?.focus(); }
+  });
+}
+function msgBox(text, icon="info", buttons=[{label:"OK",def:true,value:true}], title="DHCP"){
+  return dialog({title, body:`<div class="mb">${I[icon]}<div class="msg">${esc(text)}</div></div>`, buttons, cls:"mbf"});
+}
+const confirmBox = (text, icon="q") => msgBox(text, icon, [{label:"Yes",def:true,value:true},{label:"No",value:false}]);
+
+/* busy wrapper for API mutations */
+async function act(label, fn, okMsg){
+  setStatus(label+"…"); document.body.style.cursor="progress";
+  try { const r = await fn(); await refresh(true); setStatus(okMsg||"Done"); return r; }
+  catch(e){ setStatus("Ready"); await msgBox(e.message,"err"); throw e; }
+  finally { document.body.style.cursor=""; }
+}
+const saveScope = (sc, msg) => act("Saving scope", ()=>api("PUT",`/api/scopes/${sc.id}`,sc), msg||"Scope saved");
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* reusable widgets */
+function leaseWidget(sec, prefix="ld"){
+  const unl = sec>=4294967295; const s = unl?691200:(sec??691200);
+  const d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+  return `<div class="row"><label><input type="radio" name="${prefix}m" value="lim" ${unl?"":"checked"}> Limited to:</label></div>
+    <div class="row" style="margin-left:22px;gap:14px">
+      <div>Days:<br><input type="number" id="${prefix}d" min="0" max="999" value="${d}" style="width:60px"></div>
+      <div>Hours:<br><input type="number" id="${prefix}h" min="0" max="23" value="${h}" style="width:60px"></div>
+      <div>Minutes:<br><input type="number" id="${prefix}mi" min="0" max="59" value="${m}" style="width:60px"></div></div>
+    <div class="row"><label><input type="radio" name="${prefix}m" value="unl" ${unl?"checked":""}> Unlimited</label></div>`;
+}
+function readLease(ctx, prefix="ld"){
+  if (ctx.$(`input[name=${prefix}m]:checked`).value==="unl") return 4294967295;
+  const v = (+ctx.$("#"+prefix+"d").value||0)*86400 + (+ctx.$("#"+prefix+"h").value||0)*3600 + (+ctx.$("#"+prefix+"mi").value||0)*60;
+  if (v < 60) throw new Error("The lease duration must be at least one minute.");
+  return v;
+}
+function ipListWidget(id, items){
+  return `<div style="display:flex;gap:8px">
+    <div style="flex:1"><div class="row" style="margin:0 0 6px">IP address: <input type="text" class="ipf" id="${id}in"> <button class="btn" id="${id}add" style="min-width:60px">Add</button></div>
+      <div class="lst" id="${id}lst" style="height:110px">${items.map(ip=>`<div class="li">${esc(ip)}</div>`).join("")}</div></div>
+    <div style="display:flex;flex-direction:column;gap:6px;padding-top:30px">
+      <button class="btn" id="${id}rm" style="min-width:70px">Remove</button><button class="btn" id="${id}upb">Up</button><button class="btn" id="${id}dn">Down</button></div></div>`;
+}
+function bindIpList(ctx, id, onChange){
+  const lst = ctx.$("#"+id+"lst");
+  const items = () => [...lst.children].map(x=>x.textContent);
+  const set = arr => { lst.innerHTML = arr.map(ip=>`<div class="li">${esc(ip)}</div>`).join(""); onChange&&onChange(arr); };
+  const selIdx = () => [...lst.children].findIndex(x=>x.classList.contains("sel"));
+  lst.onclick = e => { const li=e.target.closest(".li"); if(!li) return; [...lst.children].forEach(x=>x.classList.toggle("sel",x===li)); };
+  ctx.$("#"+id+"add").onclick = () => { const v=ctx.$("#"+id+"in").value.trim(); if(!isIp(v)) return msgBox("Please enter a valid IP address.","err");
+    const a=items(); if(!a.includes(v)) a.push(v); set(a); ctx.$("#"+id+"in").value=""; ctx.$("#"+id+"in").focus(); };
+  ctx.$("#"+id+"in").onkeydown = e => { if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); ctx.$("#"+id+"add").click(); } };
+  ctx.$("#"+id+"rm").onclick = () => { const i=selIdx(); if(i<0) return; const a=items(); const [v]=a.splice(i,1); set(a); ctx.$("#"+id+"in").value=v; };
+  const mv = d => { const i=selIdx(); const a=items(); if(i<0||i+d<0||i+d>=a.length) return; [a[i],a[i+d]]=[a[i+d],a[i]]; set(a); lst.children[i+d].classList.add("sel"); };
+  ctx.$("#"+id+"upb").onclick = () => mv(-1); ctx.$("#"+id+"dn").onclick = () => mv(1);
+  return items;
+}
+
+/* ===================================================================
+   New Scope Wizard
+   =================================================================== */
+async function newScopeWizard(){
+  const W = {name:"",description:"",start:"",end:"",len:24,mask:"255.255.255.0",excl:[],lease:691200,optsNow:true,
+             routers:[],domain:"",dns:[],activate:true};
+  const pages = ["welcome","name","range","excl","lease","optq","router","dns","activate","finish"];
+  let p = 0;
+  const mask = document.createElement("div"); mask.className="mask";
+  const dlg = document.createElement("div"); dlg.className="dlg";
+  dlg.innerHTML = `<div class="dt"><span>New Scope Wizard</span><span class="x">&#10005;</span></div><div class="wz"></div>`;
+  mask.appendChild(dlg); document.body.appendChild(mask);
+  const wz = $(".wz",dlg); const close = () => mask.remove();
+  $(".x",dlg).onclick = close;
+  const hdr = (t,s) => `<div class="wzh"><div style="flex:1"><h3>${t}</h3><p>${s}</p></div>${I.scope.replace('width="16" height="16"','width="40" height="40"')}</div>`;
+  const ctx = {$:s=>dlg.querySelector(s), $$:s=>[...dlg.querySelectorAll(s)]};
+  let collect = () => true, ipItems = null;
+
+  function render(){
+    const pg = pages[p]; let h = "";
+    if (pg==="welcome") h = `<div class="wzw"><div class="side">${I.dhcp.replace('width="16" height="16"','width="64" height="64"')}</div><div class="ct">
+        <h2>Welcome to the New Scope Wizard</h2><p class="note">This wizard helps you set up a scope for distributing IP addresses to computers on your network.</p>
+        <p class="note" style="margin-top:40px">To continue, click Next.</p></div></div>`;
+    else if (pg==="name") h = hdr("Scope Name","You have to provide an identifying scope name. You also have the option of providing a description.") +
+      `<div class="wzb"><p class="note">Type a name and description for this scope. This information helps you quickly identify how the scope is to be used on your network.</p>
+       <div class="row"><label class="l" style="width:80px">Name:</label><input type="text" id="wn" style="flex:1" value="${esc(W.name)}"></div>
+       <div class="row"><label class="l" style="width:80px">Description:</label><input type="text" id="wd" style="flex:1" value="${esc(W.description)}"></div></div>`;
+    else if (pg==="range") h = hdr("IP Address Range","You define the scope address range by identifying a set of consecutive IP addresses.") +
+      `<div class="wzb"><fieldset><legend>Configuration settings for DHCP Server</legend>
+         <div>Enter the range of addresses that the scope distributes.</div>
+         <div class="row"><label class="l">Start IP address:</label><input type="text" class="ipf" id="ws" value="${esc(W.start)}"></div>
+         <div class="row"><label class="l">End IP address:</label><input type="text" class="ipf" id="we" value="${esc(W.end)}"></div></fieldset>
+       <fieldset><legend>Configuration settings that propagate to DHCP Client</legend>
+         <div class="row"><label class="l">Length:</label><input type="number" id="wl" min="8" max="30" value="${W.len}" style="width:60px"></div>
+         <div class="row"><label class="l">Subnet mask:</label><input type="text" class="ipf" id="wm" value="${esc(W.mask)}"></div></fieldset></div>`;
+    else if (pg==="excl") h = hdr("Add Exclusions and Delay","Exclusions are addresses or a range of addresses that are not distributed by the server.") +
+      `<div class="wzb"><p class="note" style="margin-top:0">Type the IP address range that you want to exclude. If you want to exclude a single address, type an address in Start IP address only.</p>
+       <div class="row"><span style="width:100px">Start IP address:</span><span style="width:110px;margin-left:30px">End IP address:</span></div>
+       <div class="row"><input type="text" class="ipf" id="xs"> <input type="text" class="ipf" id="xe"> <button class="btn" id="xadd" style="min-width:60px">Add</button></div>
+       <div>Excluded address range:</div>
+       <div class="row" style="align-items:flex-start"><div class="lst" id="xl" style="width:290px;height:120px"></div><button class="btn" id="xrm">Remove</button></div></div>`;
+    else if (pg==="lease") h = hdr("Lease Duration","The lease duration specifies how long a client can use an IP address from this scope.") +
+      `<div class="wzb"><p class="note" style="margin-top:0">Lease durations should typically be equal to the average time the computer is connected to the same physical network. For mobile networks that consist mainly of portable computers or dial-up clients, shorter lease durations can be useful.</p>
+       <div class="row" style="gap:14px">
+        <div>Days:<br><input type="number" id="ldd" min="0" value="${Math.floor(W.lease/86400)}" style="width:60px"></div>
+        <div>Hours:<br><input type="number" id="ldh" min="0" max="23" value="${Math.floor(W.lease%86400/3600)}" style="width:60px"></div>
+        <div>Minutes:<br><input type="number" id="ldmi" min="0" max="59" value="${Math.floor(W.lease%3600/60)}" style="width:60px"></div></div></div>`;
+    else if (pg==="optq") h = hdr("Configure DHCP Options","You have to configure the most common DHCP options before clients can use the scope.") +
+      `<div class="wzb"><p class="note" style="margin-top:0">When clients obtain an address, they are given DHCP options such as the IP addresses of routers (default gateways) and DNS servers.</p>
+       <p class="note">The settings you select here are for this scope and override settings configured in the Server Options folder for this server.</p>
+       <p>Do you want to configure the DHCP options for this scope now?</p>
+       <div class="row"><label><input type="radio" name="oq" value="1" ${W.optsNow?"checked":""}> Yes, I want to configure these options now</label></div>
+       <div class="row"><label><input type="radio" name="oq" value="0" ${W.optsNow?"":"checked"}> No, I will configure these options later</label></div></div>`;
+    else if (pg==="router") h = hdr("Router (Default Gateway)","You can specify the routers, or default gateways, to be distributed by this scope.") +
+      `<div class="wzb"><p class="note" style="margin-top:0">To add an IP address for a router used by clients, enter the address below.</p>${ipListWidget("rt", W.routers)}</div>`;
+    else if (pg==="dns") h = hdr("Domain Name and DNS Servers","The Domain Name System (DNS) maps and translates domain names used by clients on your network.") +
+      `<div class="wzb"><p class="note" style="margin-top:0">You can specify the parent domain you want the client computers on your network to use for DNS name resolution.</p>
+       <div class="row"><label class="l" style="width:100px">Parent domain:</label><input type="text" id="dom" style="width:280px" value="${esc(W.domain)}"></div>
+       <p class="note">To configure scope clients to use DNS servers on your network, enter the IP addresses for those servers.</p>${ipListWidget("dn", W.dns)}</div>`;
+    else if (pg==="activate") h = hdr("Activate Scope","Clients can obtain address leases only if a scope is activated.") +
+      `<div class="wzb"><p>Do you want to activate this scope now?</p>
+       <div class="row"><label><input type="radio" name="ac" value="1" ${W.activate?"checked":""}> Yes, I want to activate this scope now</label></div>
+       <div class="row"><label><input type="radio" name="ac" value="0" ${W.activate?"":"checked"}> No, I will activate this scope later</label></div></div>`;
+    else if (pg==="finish") h = `<div class="wzw"><div class="side">${I.dhcp.replace('width="16" height="16"','width="64" height="64"')}</div><div class="ct">
+        <h2>Completing the New Scope Wizard</h2><p class="note">You have successfully completed the New Scope wizard.</p>
+        <table class="kv" style="margin:10px 0"><tr><td>Name</td><td>${esc(W.name)}</td></tr><tr><td>Range</td><td>${esc(W.start)} - ${esc(W.end)} /${W.len}</td></tr>
+        <tr><td>Exclusions</td><td>${W.excl.length}</td></tr><tr><td>Lease duration</td><td>${fmtDur(W.lease)}</td></tr>
+        ${W.optsNow?`<tr><td>Router</td><td>${esc(W.routers.join(", ")||"—")}</td></tr><tr><td>DNS</td><td>${esc(W.dns.join(", ")||"—")} ${esc(W.domain)}</td></tr>`:""}
+        <tr><td>Activate</td><td>${W.activate?"Yes":"No"}</td></tr></table>
+        <p class="note">To close this wizard, click Finish.</p></div></div>`;
+    const last = pg==="finish";
+    wz.innerHTML = h + `<div class="wzf"><button class="btn" id="wb" ${p===0?"disabled":""}>&lt; Back</button><button class="btn def" id="wnx">${last?"Finish":"Next &gt;"}</button><button class="btn" id="wc">Cancel</button></div>`;
+    ctx.$("#wc").onclick = close;
+    ctx.$("#wb").onclick = () => { collect(true); p = prev(p); render(); };
+    ctx.$("#wnx").onclick = async () => { try { if (collect(false) === false) return; } catch(e){ return msgBox(e.message,"err"); }
+      if (last) return finish(); p = next(p); render(); };
+    collect = () => true;
+    if (pg==="name") collect = back => { W.name=ctx.$("#wn").value.trim(); W.description=ctx.$("#wd").value.trim(); if(!back && !W.name) throw new Error("Please enter a scope name."); };
+    if (pg==="range") {
+      const sync = from => { if (from==="l") { const l=+ctx.$("#wl").value; if(l>=8&&l<=30) ctx.$("#wm").value=lenToMask(l); }
+                             else { const l=maskToLen(ctx.$("#wm").value); if(l!=null) ctx.$("#wl").value=l; } };
+      ctx.$("#wl").oninput=()=>sync("l"); ctx.$("#wm").oninput=()=>sync("m");
+      ctx.$("#ws").oninput=()=>{ const v=ctx.$("#ws").value.trim(); if(isIp(v)){ const l=24; if(!ctx.$("#we").value){ ctx.$("#wl").value=l; sync("l"); } } };
+      collect = back => {
+        W.start=ctx.$("#ws").value.trim(); W.end=ctx.$("#we").value.trim(); W.len=+ctx.$("#wl").value; W.mask=ctx.$("#wm").value.trim();
+        if (back) return;
+        if (!isIp(W.start)||!isIp(W.end)) throw new Error("Please enter a valid start and end IP address.");
+        const l = maskToLen(W.mask); if (l==null || l<8 || l>30) throw new Error("The subnet mask is not valid.");
+        W.len = l;
+        const net = n => Math.floor(ip2n(n)/2**(32-l));
+        if (net(W.start)!==net(W.end)) throw new Error("The start and end IP addresses must be in the same subnet.");
+        if (ip2n(W.start) > ip2n(W.end)) throw new Error("The start IP address must be lower than the end IP address.");
+        const base = net(W.start)*2**(32-l), bc = base + 2**(32-l) - 1;
+        if (ip2n(W.start)===base || ip2n(W.end)===bc) throw new Error("The range cannot include the subnet address or the broadcast address.");
+        if (!W._ranged) { // pre-fill gateway suggestions like Windows does not; keep empty
+          W._ranged = true; }
+      };
+    }
+    if (pg==="excl") {
+      const draw = () => ctx.$("#xl").innerHTML = W.excl.map((x,i)=>`<div class="li" data-i="${i}">Address ${x[0]===x[1]?esc(x[0]):esc(x[0])+" to "+esc(x[1])}</div>`).join("");
+      draw();
+      ctx.$("#xl").onclick = e => { const li=e.target.closest(".li"); if(li) $$(".li",ctx.$("#xl")).forEach(x=>x.classList.toggle("sel",x===li)); };
+      ctx.$("#xadd").onclick = () => { const s=ctx.$("#xs").value.trim(), e=ctx.$("#xe").value.trim()||s;
+        if(!isIp(s)||!isIp(e)) return msgBox("Please enter a valid IP address.","err");
+        if(ip2n(s)<ip2n(W.start)||ip2n(e)>ip2n(W.end)||ip2n(s)>ip2n(e)) return msgBox("The exclusion range must be within the scope range "+W.start+" - "+W.end+".","err");
+        W.excl.push([s,e]); draw(); ctx.$("#xs").value=ctx.$("#xe").value=""; ctx.$("#xs").focus(); };
+      ctx.$("#xrm").onclick = () => { const li=$(".li.sel",ctx.$("#xl")); if(!li) return; const [s,e]=W.excl.splice(+li.dataset.i,1)[0]; ctx.$("#xs").value=s; ctx.$("#xe").value=e; draw(); };
+    }
+    if (pg==="lease") collect = back => { const v=(+ctx.$("#ldd").value||0)*86400+(+ctx.$("#ldh").value||0)*3600+(+ctx.$("#ldmi").value||0)*60; if(!back&&v<60) throw new Error("The lease duration must be at least one minute."); W.lease=v||W.lease; };
+    if (pg==="optq") collect = () => { W.optsNow = ctx.$("input[name=oq]:checked").value==="1"; };
+    if (pg==="router") { const it=bindIpList(ctx,"rt"); collect = () => { const v=ctx.$("#rtin").value.trim(); if(isIp(v)&&!it().includes(v)) ctx.$("#rtadd").click(); W.routers=it(); }; }
+    if (pg==="dns") { const it=bindIpList(ctx,"dn"); collect = () => { const v=ctx.$("#dnin").value.trim(); if(isIp(v)&&!it().includes(v)) ctx.$("#dnadd").click(); W.dns=it(); W.domain=ctx.$("#dom").value.trim(); }; }
+    if (pg==="activate") collect = () => { W.activate = ctx.$("input[name=ac]:checked").value==="1"; };
+    { const f=wz.querySelector(".wzb input[type=text]"); f ? f.focus() : ctx.$("#wnx").focus(); }
+  }
+  const skip = i => !W.optsNow && (pages[i]==="router"||pages[i]==="dns");
+  const next = i => { do i++; while (skip(i)); return i; };
+  const prev = i => { do i--; while (skip(i)); return i; };
+  dlg.addEventListener("keydown", e => { if(e.key==="Escape") close(); if(e.key==="Enter" && e.target.tagName==="INPUT" && e.target.type!=="radio"){ e.preventDefault(); ctx.$("#wnx").click(); } });
+  async function finish(){
+    const options = [];
+    if (W.optsNow) {
+      if (W.routers.length) options.push({code:3,name:"routers",data:W.routers.join(", ")});
+      if (W.dns.length) options.push({code:6,name:"domain-name-servers",data:W.dns.join(", ")});
+      if (W.domain) options.push({code:15,name:"domain-name",data:W.domain});
+    }
+    const body = {name:W.name, description:W.description, start:W.start, end:W.end, mask:lenToMask(W.len),
+                  exclusions:W.excl, lease:W.lease, active:W.activate, options, reservations:[]};
+    try {
+      const r = await act("Creating scope", ()=>api("POST","/api/scopes",body), "Scope created");
+      close(); S.expanded.add("v4"); S.expanded.add("scope:"+r.id); select("scope:"+r.id);
+    } catch(e){}
+  }
+  render();
+}
+
+/* ===================================================================
+   Scope dialogs
+   =================================================================== */
+async function scopeProps(sc0){
+  const sc = clone(sc0);
+  await dialog({title:`Scope [${sc.subnet.split("/")[0]}] ${sc.name} Properties`, width:470,
+    tabs:[{name:"General", html:`
+      <div class="row"><label class="l">Scope name:</label><input type="text" id="pn" style="flex:1" value="${esc(sc.name)}"></div>
+      <div class="row"><label class="l">Start IP address:</label><input type="text" class="ipf" id="ps" value="${esc(sc.start)}"></div>
+      <div class="row"><label class="l">End IP address:</label><input type="text" class="ipf" id="pe" value="${esc(sc.end)}"></div>
+      <div class="row"><label class="l">Length:</label><input type="number" value="${sc.prefix}" disabled style="width:60px"> &nbsp; Subnet mask: <input type="text" class="ipf" value="${esc(sc.mask)}" disabled></div>
+      <fieldset style="margin-top:10px"><legend>Lease duration for DHCP clients</legend>
+        <div class="row"><label><input type="checkbox" id="pinh" ${sc.lease==null?"checked":""}> Use the server default (${esc(fmtDur(S.ov.server.lease))})</label></div>
+        <div id="pld">${leaseWidget(sc.lease ?? S.ov.server.lease)}</div></fieldset>
+      <div class="row" style="align-items:flex-start"><label class="l">Description:</label><textarea id="pd" rows="2" style="flex:1">${esc(sc.description)}</textarea></div>`},
+      {name:"Advanced", html:`<fieldset><legend>Assign IP addresses dynamically to clients of:</legend>
+        <div class="row"><label><input type="radio" checked> DHCP only</label></div>
+        <div class="row"><label><input type="radio" disabled> BOOTP only</label></div><div class="row"><label><input type="radio" disabled> Both</label></div></fieldset>
+        <p class="note muted">Scope ID in Kea: ${sc.id} &nbsp;·&nbsp; Subnet: ${esc(sc.subnet)}</p>
+        <p class="note muted">The subnet mask of an existing scope cannot be changed. To change it, create a new scope and delete this one.</p>`}],
+    buttons:[{label:"OK",def:true,fn:async ctx=>{
+      sc.name=ctx.$("#pn").value.trim(); sc.start=ctx.$("#ps").value.trim(); sc.end=ctx.$("#pe").value.trim(); sc.description=ctx.$("#pd").value.trim();
+      sc.lease = ctx.$("#pinh").checked ? null : readLease(ctx);
+      if (!isIp(sc.start)||!isIp(sc.end)) throw new Error("Please enter a valid start and end IP address.");
+      sc.exclusions = sc.exclusions.filter(x=>ip2n(x[0])>=ip2n(sc.start) && ip2n(x[1])<=ip2n(sc.end));
+      await saveScope(sc, "Scope properties saved");
+    }},{label:"Cancel",value:null}],
+    onShow: ctx => { const upd=()=>ctx.$$("#pld input").forEach(i=>i.disabled=ctx.$("#pinh").checked); ctx.$("#pinh").onchange=upd; upd(); }});
+}
+async function toggleScope(sc0){
+  const sc = clone(sc0); sc.active = !sc.active;
+  if (!sc.active && !await confirmBox(`Deactivating the scope stops the server from handing out new addresses from ${sc.start} - ${sc.end}. Reserved clients keep getting their reserved address.\n\nDo you want to deactivate this scope?`)) return;
+  await saveScope(sc, sc.active?"Scope activated":"Scope deactivated");
+}
+async function deleteScope(sc){
+  if (!await confirmBox(`Deleting this scope will remove scope "${scopeLabel(sc)}", its exclusions, reservations and options from the server. Existing clients will lose their lease when it expires.\n\nAre you sure you want to delete this scope?`,"warn")) return;
+  await act("Deleting scope", ()=>api("DELETE",`/api/scopes/${sc.id}`), "Scope deleted");
+  select("v4");
+}
+async function exclusionDlg(sc0){
+  await dialog({title:"Add Exclusion", width:380, body:`
+    <p class="note" style="margin-top:0">Type the IP address range that you want to exclude. If you want to exclude a single address, type an address in Start IP address only.</p>
+    <div class="row"><label class="l">Start IP address:</label><input type="text" class="ipf" id="es"></div>
+    <div class="row"><label class="l">End IP address:</label><input type="text" class="ipf" id="ee"></div>`,
+    buttons:[{label:"Add",def:true,close:false,fn:async ctx=>{
+      const s=ctx.$("#es").value.trim(), e=ctx.$("#ee").value.trim()||s;
+      if(!isIp(s)||!isIp(e)) throw new Error("Please enter a valid IP address.");
+      const sc = clone(scopeById(sc0.id)); sc.exclusions.push([s,e]);
+      await saveScope(sc, "Exclusion added"); ctx.$("#es").value=ctx.$("#ee").value=""; ctx.$("#es").focus();
+    }},{label:"Close",value:null}]});
+}
+async function deleteExclusions(sc0){
+  const idx = [...S.listSel].filter(i=>i.startsWith("excl:")).map(i=>+i.split(":")[2]);
+  if (!idx.length || !await confirmBox(`Do you want to delete ${idx.length>1?"these exclusion ranges":"this exclusion range"}?`)) return;
+  const sc = clone(sc0); sc.exclusions = sc.exclusions.filter((x,i)=>!idx.includes(i));
+  await saveScope(sc, "Exclusion deleted");
+}
+
+/* reservations */
+async function reservationDlg(sc0, r0, prefill){
+  const edit = !!r0;
+  const base = sc0.subnet.split("/")[0].split(".").slice(0, Math.ceil(sc0.prefix/8)).join(".")+".";
+  const r = r0 ? clone(r0) : {name:"",ip:base,mac:"",description:"",extra:{}, ...(prefill||{})};
+  await dialog({title: edit?`${r.name||r.ip} Properties`:"New Reservation", width:400,
+    body:`<p class="note" style="margin-top:0">${edit?"":"Provide information for a reserved client."}</p>
+      <div class="row"><label class="l">Reservation name:</label><input type="text" id="rn" style="flex:1" value="${esc(r.name)}"></div>
+      <div class="row"><label class="l">IP address:</label><input type="text" class="ipf" id="ri" value="${esc(r.ip)}"></div>
+      <div class="row"><label class="l">MAC address:</label><input type="text" id="rm" class="ipf" style="width:160px" value="${esc(r.mac)}" placeholder="00-11-22-33-44-55"></div>
+      <div class="row"><label class="l">Description:</label><input type="text" id="rd" style="flex:1" value="${esc(r.description)}"></div>
+      <fieldset style="margin-top:12px"><legend>Supported types</legend>
+        <div class="row"><label><input type="radio" disabled> Both</label> &nbsp; <label><input type="radio" checked> DHCP</label> &nbsp; <label><input type="radio" disabled> BOOTP</label></div></fieldset>`,
+    buttons: edit ? [{label:"OK",def:true,fn:ctx=>save(ctx)},{label:"Cancel",value:null}]
+                  : [{label:"Add",def:true,close:!!prefill,fn:ctx=>save(ctx)},{label:"Close",value:null}]});
+  async function save(ctx){
+    const n = {...r, name:ctx.$("#rn").value.trim(), ip:ctx.$("#ri").value.trim(), mac:ctx.$("#rm").value.trim(), description:ctx.$("#rd").value.trim()};
+    if (!isIp(n.ip)) throw new Error("The IP address is not valid.");
+    if (macId(n.mac).length!==12 && !(n.extra&&n.extra["client-id"])) throw new Error("The MAC address is not valid. Use the format 00-11-22-33-44-55.");
+    const sc = clone(scopeById(sc0.id));
+    if (edit) sc.reservations = sc.reservations.map(x=>x.ip===r0.ip?n:x); else sc.reservations.push(n);
+    await saveScope(sc, edit?"Reservation updated":"Reservation added");
+    if (edit && r0.ip!==n.ip && S.sel===`res:${sc.id}:${r0.ip}`) select(`res:${sc.id}:${n.ip}`, true);
+    if (!edit && !prefill) { ctx.$("#rn").value=""; ctx.$("#ri").value=base; ctx.$("#rm").value=""; ctx.$("#rd").value=""; ctx.$("#rn").focus(); }
+  }
+}
+async function deleteReservations(sc0, list){
+  if (!await confirmBox(`Are you sure you want to delete the reservation${list.length>1?"s":""} ${list.map(r=>r.ip).join(", ")}?`)) return;
+  const sc = clone(sc0); const ips = list.map(r=>r.ip); sc.reservations = sc.reservations.filter(r=>!ips.includes(r.ip));
+  await saveScope(sc, "Reservation deleted");
+  if (S.sel.startsWith("res:")) select("resv:"+sc.id, true);
+}
+async function leaseToReservation(sc0, l){
+  if (!l) return;
+  const sc = clone(sc0);
+  if (!macId(l.mac)) return msgBox("This lease has no MAC address, so it cannot be converted to a reservation.","err");
+  sc.reservations.push({ip:l.ip, mac:l.mac, name:l.hostname||"", description:"", extra:{}});
+  await saveScope(sc, `${l.ip} added to reservations`);
+}
+async function deleteLeases(sc, list){
+  const all = list===null;
+  if (all) list = (S.leases[sc.id]?.leases || (await api("GET",`/api/scopes/${sc.id}/leases`)).leases);
+  list = list.filter(l=>l.type!=="Reservation (inactive)");
+  if (!list.length) return;
+  if (!await confirmBox(all?`Do you want to delete all ${list.length} active leases in this scope?`:`Do you want to delete the lease${list.length>1?"s":""} for ${list.map(l=>l.ip).join(", ")}?`)) return;
+  await act("Deleting leases", async ()=>{ for (const l of list) await api("DELETE","/api/leases/"+l.ip); }, "Lease deleted");
+}
+
+/* ===================================================================
+   Options dialog (scope / server)
+   =================================================================== */
+async function optionsDlg(sc0){
+  const isScope = !!sc0;
+  let opts = clone(isScope ? scopeById(sc0.id).options : S.ov.server.options);
+  // catalogue + any custom options present
+  const cat = OPTION_CATALOG.map(o=>({code:o[0],name:o[1],label:o[2],type:o[3],desc:o[4]}));
+  opts.forEach(o=>{ const m=optMeta(o); if(m.type==="raw" && !cat.some(c=>c.code===m.code)) cat.push(m); });
+  const findOpt = c => opts.find(o=>optMeta(o).code===c.code);
+  let cur = null;
+  const body = `<div style="width:470px">
+    <div>Available Options</div>
+    <div class="lst" id="ol" style="height:170px;margin-top:4px">${cat.map((c,i)=>`<div class="li" data-i="${i}"><input type="checkbox" ${findOpt(c)?"checked":""}><span style="width:230px">${pad3(c.code)} ${esc(c.label)}</span><span class="muted">${esc(c.desc)}</span></div>`).join("")}</div>
+    <fieldset style="margin-top:10px;min-height:190px"><legend>Data entry</legend><div id="oe" class="muted">Select an option to see or edit its value.</div></fieldset>
+    <div class="row muted" style="margin:0">Add a custom option: code <input type="number" id="cc" min="1" max="254" style="width:60px"> <button class="btn" id="cadd" style="min-width:50px">Add</button></div></div>`;
+  await dialog({title: isScope?"Scope Options":"Server Options", tabs:[{name:"General",html:body}],
+    buttons:[{label:"OK",def:true,fn:async ctx=>{ commit(ctx); await save(); }},{label:"Cancel",value:null},
+             {label:"Apply",close:false,fn:async ctx=>{ commit(ctx); await save(); }}],
+    onShow: ctx => {
+      const ol = ctx.$("#ol");
+      ol.onclick = e => {
+        const li = e.target.closest(".li"); if(!li) return;
+        commit(ctx);
+        $$(".li",ol).forEach(x=>x.classList.toggle("sel",x===li));
+        const c = cat[+li.dataset.i];
+        const cb = $("input",li);
+        if (e.target===cb) {
+          if (cb.checked && !findOpt(c)) opts.push({code:c.code, name:c.type==="raw"?c.name:c.name, data:""});
+          if (!cb.checked) opts = opts.filter(o=>optMeta(o).code!==c.code);
+        }
+        cur = c; editor(ctx, c);
+      };
+      ctx.$("#cadd").onclick = () => { const code=+ctx.$("#cc").value; if(!(code>0&&code<255)) return msgBox("Enter an option code between 1 and 254.","err");
+        if (cat.some(c=>c.code===code)) return msgBox("That option is already in the list.","info");
+        msgBox("Custom option codes must be defined in Kea (option-def) unless Kea already knows them. The value is sent as entered (hex or Kea's CSV format).","info");
+        const c={code,name:"",label:"Option "+code,type:"raw",desc:"Custom option"}; cat.push(c);
+        ol.insertAdjacentHTML("beforeend",`<div class="li" data-i="${cat.length-1}"><input type="checkbox"><span style="width:230px">${pad3(code)} Option ${code}</span><span class="muted">Custom option</span></div>`); };
+    }});
+  function editor(ctx, c){
+    const o = findOpt(c); const oe = ctx.$("#oe");
+    if (!o) { oe.innerHTML = `<span class="muted">${esc(c.label)} is not configured. Tick its box to set a value.</span>`; return; }
+    const v = o.data || "";
+    if (c.type==="ips") { oe.innerHTML = ipListWidget("oi", v.split(",").map(s=>s.trim()).filter(Boolean)); oe.classList.remove("muted"); bindIpList(ctx,"oi"); }
+    else if (c.type==="ip") oe.innerHTML = `<div class="row">IP address: <input type="text" class="ipf" id="ov" value="${esc(v)}"></div>`;
+    else if (["uint8","uint16","uint32","int32"].includes(c.type)) oe.innerHTML = `<div class="row">${c.type==="uint8"?"Byte":c.type==="uint16"?"Word":"Long"}: <input type="text" id="ov" value="${esc(v)}" style="width:120px"></div><div class="muted">${esc(c.desc)}</div>`;
+    else oe.innerHTML = `<div class="row">${c.type==="raw"?"Value (Kea CSV or hex)":"String value"}:</div><input type="text" id="ov" style="width:100%" value="${esc(v)}"><div class="muted" style="margin-top:6px">${esc(c.desc)}</div>`;
+    oe.classList.remove("muted");
+  }
+  function commit(ctx){
+    if (!cur) return; const o = findOpt(cur); if (!o) return;
+    if (cur.type==="ips") { const lst=ctx.$("#oilst"); if(lst){ const pend=ctx.$("#oiin").value.trim(); const a=[...lst.children].map(x=>x.textContent); if(isIp(pend)&&!a.includes(pend)) a.push(pend); o.data=a.join(", "); } }
+    else { const el=ctx.$("#ov"); if(el) o.data=el.value.trim(); }
+  }
+  async function save(){
+    for (const o of opts) { const m=optMeta(o);
+      if (!String(o.data||"").trim()) throw new Error(`Option ${pad3(m.code)} ${m.label} has no value. Enter a value or untick it.`);
+      if (m.type==="ips" && !o.data.split(",").every(s=>isIp(s))) throw new Error(`Option ${pad3(m.code)} ${m.label} contains an invalid IP address.`);
+      if (m.type==="ip" && !isIp(o.data)) throw new Error(`Option ${pad3(m.code)} ${m.label} is not a valid IP address.`);
+      if (m.type!=="raw") { o.name=m.name; o.code=m.code; } else { o.code=m.code; if(!o.name) delete o.name; }
+    }
+    if (isScope) { const sc=clone(scopeById(sc0.id)); sc.options=opts; await saveScope(sc,"Scope options saved"); }
+    else await act("Saving server options", ()=>api("PUT","/api/server",{options:opts}), "Server options saved");
+  }
+}
+async function deleteOptions(sc0){
+  const node = S.sel, idx=[...S.listSel].filter(i=>i.startsWith("opt:")).map(i=>+i.split(":")[1]);
+  if (!idx.length || !await confirmBox("Do you want to delete the selected option(s)?")) return;
+  if (sc0) { const sc=clone(sc0); sc.options=sc.options.filter((o,i)=>!idx.includes(i)); await saveScope(sc,"Option deleted"); }
+  else { const o=S.ov.server.options.filter((o,i)=>!idx.includes(i)); await act("Saving", ()=>api("PUT","/api/server",{options:o}), "Option deleted"); }
+}
+
+/* ===================================================================
+   Server dialogs
+   =================================================================== */
+async function serverProps(openTab){
+  let ifs = []; try { ifs = (await api("GET","/api/interfaces")).interfaces; } catch(e){}
+  const cur = S.ov.server.interfaces;
+  const known = new Set(ifs.map(i=>i.name));
+  cur.forEach(c=>{ const n=c.split("/")[0]; if(!known.has(n) && n!=="*") ifs.push({name:n,addresses:["(not present)"],up:false}); });
+  const all = cur.includes("*");
+  const dd = S.ov.server.ddns || {};
+  await dialog({title:"IPv4 Properties", width:520, tabs:[
+    {name:"General", html:`
+      <div class="row"><label><input type="checkbox" id="ar" ${S.autoRefresh?"checked":""}> Automatically update statistics every:</label>
+        <input type="number" id="arm" value="${S.autoRefresh?Math.max(1,Math.round(S.autoRefresh/60)):10}" min="1" style="width:50px"> minutes</div>
+      <fieldset style="margin-top:14px"><legend>Default lease duration (used by scopes without their own)</legend>${leaseWidget(S.ov.server.lease,"sl")}</fieldset>
+      <div class="row"><label><input type="checkbox" id="auth" ${S.ov.server.authoritative?"checked":""}> Authoritative server (answer clients that ask for an address that is not valid on this network with a NAK)</label></div>`},
+    {name:"Advanced", html:`
+      <div>Connections and server bindings — select the network connections the DHCP server uses to serve clients:</div>
+      <div class="lst" id="bl" style="height:150px;margin-top:6px">
+        <div class="li"><label><input type="checkbox" value="*" ${all?"checked":""}> <b>All interfaces</b></label></div>
+        ${ifs.filter(i=>i.name!=="lo").map(i=>`<div class="li"><label><input type="checkbox" value="${esc(i.name)}" ${cur.includes(i.name)||cur.some(c=>c.startsWith(i.name+"/"))?"checked":""}> ${esc(i.name)} &nbsp; <span class="muted">${esc(i.addresses.join(", ")||"no IPv4 address")}${i.up?"":" (down)"}</span></label></div>`).join("")}
+      </div>
+      <p class="note muted">Database path and lease file are managed by Kea (${esc(S.ov.service.name)}).</p>`},
+    {name:"DNS", html:`
+      <div class="row"><label><input type="checkbox" id="dde" ${dd.enabled?"checked":""}> Enable DNS dynamic updates according to the settings below:</label></div>
+      <div style="margin-left:24px">
+        <div class="row"><label><input type="radio" name="ddm" value="req" ${dd.override?"":"checked"}> Dynamically update DNS records only if requested by the DHCP clients</label></div>
+        <div class="row"><label><input type="radio" name="ddm" value="always" ${dd.override?"checked":""}> Always dynamically update DNS records</label></div></div>
+      <div class="row"><label><input type="checkbox" checked disabled> Discard A and PTR records when lease is deleted</label></div>
+      <div class="row"><label><input type="checkbox" id="ddr" ${dd.replace?"checked":""}> Register clients that send no host name as dhcp-&lt;address&gt;</label></div>
+      <div class="row"><label class="l">DNS domain (suffix):</label><input type="text" id="dds" value="${esc((dd.suffix||"").replace(/\.$/,""))}" placeholder="home.lan" style="flex:1"></div>
+      <p class="note muted">Clients are registered as &lt;hostname&gt;.&lt;suffix&gt;. Create a forward zone with that name and a reverse zone for your network in the DNS console, with dynamic updates set to <b>Secure only</b>.</p>`},
+    {name:"Failover", html: failoverTabHtml()},
+    {name:"Service", html:`<table class="kv">
+      <tr><td>Service</td><td>${esc(S.ov.service.name)}</td></tr><tr><td>State</td><td>${esc(S.ov.service.state)}${S.ov.service.paused?" (paused)":""}</td></tr>
+      <tr><td>Running since</td><td>${esc(S.ov.service.since||"—")}</td></tr><tr><td>Version</td><td>${esc(S.ov.service.version||"—")}</td></tr>
+      <tr><td>Console version</td><td>${esc(S.ov.app_version)}</td></tr></table>`}],
+    buttons:[{label:"OK",def:true,fn:async ctx=>{
+      const sel = ctx.$$("#bl input:checked").map(i=>i.value);
+      const interfaces = sel.includes("*") ? ["*"] : sel;
+      if (!interfaces.length) throw new Error("Select at least one network connection.");
+      setAuto(ctx.$("#ar").checked ? Math.max(1,+ctx.$("#arm").value)*60 : 0);
+      if (ctx.$("#dde").checked && !ctx.$("#dds").value.trim()) throw new Error("Enter the DNS domain (suffix) that DHCP clients are registered in, for example home.lan.");
+      await act("Saving server properties", ()=>api("PUT","/api/server",{interfaces, lease:readLease(ctx,"sl"), authoritative:ctx.$("#auth").checked,
+        ddns:{enabled:ctx.$("#dde").checked, override:ctx.$("input[name=ddm]:checked").value==="always", replace:ctx.$("#ddr").checked, suffix:ctx.$("#dds").value.trim()}}), "Server properties saved");
+    }},{label:"Cancel",value:null}],
+    onShow: ctx => { if (openTab) ctx.$$(".tab").find(t=>t.textContent===openTab)?.click(); bindFailoverTab(ctx); }});
+}
+async function svc(action){
+  const names = {start:"Starting",stop:"Stopping",restart:"Restarting",pause:"Pausing",resume:"Resuming"};
+  if (action==="stop" && !await confirmBox("Stopping the DHCP service means no client on the network can get or renew an IP address.\n\nStop the service?","warn")) return;
+  await act(names[action]+" the DHCP service", ()=>api("POST","/api/service/"+action), "Service "+action+(action.endsWith("e")?"d":"ed").replace("stoped","stopped").replace("pauseed","paused"));
+}
+async function serverStats(){
+  const r = await api("GET","/api/stats"); const st = r.stats, v = r.service;
+  const g = k => st[k] ?? 0;
+  let total=0, used=0;
+  S.ov.scopes.forEach(s=>{ total+=g(`subnet[${s.id}].total-addresses`); used+=g(`subnet[${s.id}].assigned-addresses`); });
+  const up = v.uptime!=null ? fmtDur(v.uptime) : "—";
+  const pct = total?Math.round(used*100/total):0;
+  const rows = [["Start Time",v.since||"—"],["Up Time",up],["Discovers",g("pkt4-discover-received")],["Offers",g("pkt4-offer-sent")],
+    ["Requests",g("pkt4-request-received")],["Acks",g("pkt4-ack-sent")],["Nacks",g("pkt4-nak-sent")],["Declines",g("pkt4-decline-received")],
+    ["Releases",g("pkt4-release-received")],["Informs",g("pkt4-inform-received")],["Dropped packets",g("pkt4-receive-drop")],["Total Scopes",S.ov.scopes.length],
+    ["Total Addresses",total],["In Use",`${used} (${pct}%)`],["Available",`${total-used} (${total?100-pct:0}%)`]];
+  dialog({title:`Server ${S.ov.hostname} Statistics`, width:400,
+    body: v.running ? `<table class="lv" style="border:1px solid #ccc"><thead><tr><th>Description</th><th>Details</th></tr></thead><tbody>${rows.map(r=>`<tr><td style="display:table-cell">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("")}</tbody></table>
+      <div style="margin-top:8px">Address pool usage: <span class="bar"><i style="width:${pct}%"></i></span> ${pct}%</div>`
+      : `<div class="mb">${I.warn}<div class="msg">The DHCP service is not running, so no statistics are available.</div></div>`,
+    buttons:[{label:"Close",def:true,value:null}]});
+}
+async function scopeStats(sc){
+  const r = await api("GET","/api/stats"); const st=r.stats;
+  const total = st[`subnet[${sc.id}].total-addresses`]??0, used = st[`subnet[${sc.id}].assigned-addresses`]??0, decl = st[`subnet[${sc.id}].declined-addresses`]??0;
+  const pct = total?Math.round(used*100/total):0;
+  dialog({title:`Scope ${sc.subnet.split("/")[0]} Statistics`, width:360,
+    body:`<table class="lv" style="border:1px solid #ccc"><thead><tr><th>Description</th><th>Details</th></tr></thead><tbody>
+      ${[["Total Addresses",total],["In Use",`${used} (${pct}%)`],["Available",`${total-used} (${total?100-pct:0}%)`],["Declined",decl],["Reservations",sc.reservations.length]]
+        .map(r=>`<tr><td style="display:table-cell">${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</tbody></table>
+      <div style="margin-top:8px">Usage: <span class="bar"><i style="width:${pct}%;background:${pct>90?"#d0312d":pct>75?"#e8a317":"#06b025"}"></i></span> ${pct}%</div>
+      ${r.service.running?"":`<p class="muted">The DHCP service is not running.</p>`}`,
+    buttons:[{label:"Close",def:true,value:null}]});
+}
+async function logDlg(){
+  let txt = ""; try { txt = (await api("GET","/api/log?lines=400")).log; } catch(e){ txt = e.message; }
+  dialog({title:"DHCP Service Log", width:900, body:`<pre class="log" id="lg">${esc(txt)}</pre>`,
+    buttons:[{label:"Refresh",close:false,fn:async ctx=>{ ctx.$("#lg").textContent=(await api("GET","/api/log?lines=400")).log; ctx.$("#lg").scrollTop=1e9; }},{label:"Close",def:true,value:null}],
+    onShow: ctx => ctx.$("#lg").scrollTop = 1e9});
+}
+async function backupDlg(){
+  let list = (await api("GET","/api/backups")).backups;
+  const draw = ctx => ctx.$("#bk").innerHTML = list.length ? list.map((b,i)=>`<div class="li" data-n="${esc(b.name)}"><span style="width:330px">${esc(b.name)}</span><span class="muted">${new Date(b.time*1000).toLocaleString()}</span></div>`).join("") : `<div class="li muted">No backups yet.</div>`;
+  await dialog({title:"Backup and Restore", width:560, body:`
+    <p class="note" style="margin-top:0">A copy of the configuration is saved automatically before every change. Select a backup and click Restore to return to that configuration, or restore from a file on this computer.</p>
+    <div class="lst" id="bk" style="height:200px"></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="bnow">Backup Now</button><button class="btn" id="bdl">Download current configuration</button>
+      <button class="btn" id="bfile">Restore from file...</button><input type="file" id="bf" accept=".json,.conf,.txt" style="display:none"></div>`,
+    buttons:[{label:"Restore",close:false,fn:async ctx=>{
+      const s=$(".li.sel",ctx.$("#bk")); if(!s) throw new Error("Select a backup to restore first.");
+      if (!await confirmBox(`Restore the configuration from ${s.dataset.n}?\n\nThe current configuration will be backed up first.`,"warn")) return;
+      await act("Restoring configuration", ()=>api("POST","/api/restore",{backup:s.dataset.n}), "Configuration restored");
+      list = (await api("GET","/api/backups")).backups; draw(ctx);
+    }},{label:"Close",def:true,value:null}],
+    onShow: ctx => { draw(ctx);
+      ctx.$("#bk").onclick = e => { const li=e.target.closest(".li[data-n]"); if(li) $$(".li",ctx.$("#bk")).forEach(x=>x.classList.toggle("sel",x===li)); };
+      ctx.$("#bnow").onclick = async () => { try { list=(await api("POST","/api/backups")).backups; draw(ctx); setStatus("Backup created"); } catch(e){ msgBox(e.message,"err"); } };
+      ctx.$("#bdl").onclick = () => location.href=apiUrl("/api/config/download");
+      ctx.$("#bfile").onclick = () => ctx.$("#bf").click();
+      ctx.$("#bf").onchange = async () => { const f=ctx.$("#bf").files[0]; if(!f) return; const txt=await f.text();
+        if (!await confirmBox(`Restore the configuration from the file ${f.name}?\n\nThe current configuration will be backed up first.`,"warn")) return;
+        try { await act("Restoring configuration", ()=>api("POST","/api/restore",{config:txt}), "Configuration restored"); list=(await api("GET","/api/backups")).backups; draw(ctx); } catch(e){} ctx.$("#bf").value=""; };
+    }});
+}
+/* read a text file exported on Windows (UTF-16 / UTF-8 / ANSI) */
+async function readWinFile(file){
+  const b = new Uint8Array(await file.arrayBuffer());
+  if (b[0]===0xFF && b[1]===0xFE) return new TextDecoder("utf-16le").decode(b.subarray(2));
+  if (b[0]===0xFE && b[1]===0xFF) return new TextDecoder("utf-16be").decode(b.subarray(2));
+  if (b.length>3 && b[1]===0 && b[3]===0) return new TextDecoder("utf-16le").decode(b);
+  try { return new TextDecoder("utf-8",{fatal:true}).decode(b); } catch(e){ return new TextDecoder("windows-1252").decode(b); }
+}
+async function importDhcpDlg(){
+  let xml = null, data = null;
+  await dialog({title:"Import from Windows DHCP Server", width:760, body:`<div style="width:730px">
+    <div id="ist1">
+      <p class="note" style="margin-top:0"><b>Step 1 — on the Windows server</b>, open PowerShell as Administrator and run:</p>
+      <pre class="log" style="height:auto;user-select:all">Export-DhcpServer -File C:\dhcp-export.xml -Leases</pre>
+      <p class="note">This saves the scopes, exclusions, reservations, options and current leases to <b>C:\dhcp-export.xml</b>. (On older servers without PowerShell's DHCP module, install the DHCP management tools or run the command from a Windows 10/11 PC with RSAT and <code>-ComputerName yourserver</code>.)</p>
+      <p class="note"><b>Step 2 — here:</b> choose that file.</p>
+      <div class="row"><input type="file" id="ifile" accept=".xml"></div></div>
+    <div id="ist2" style="display:none">
+      <div>Select the scopes to import:</div>
+      <div class="lst" style="height:190px;margin-top:4px"><table class="lv" id="itab"></table></div>
+      <div class="row" style="margin-top:8px"><label><input type="checkbox" id="iso" checked> Import server options: <span id="isol" class="muted"></span></label></div>
+      <div class="row"><label><input type="checkbox" id="ile" checked> Import active leases, so clients keep their current addresses</label></div>
+      <details style="margin-top:6px"><summary id="inotes_s">Notes</summary><div id="inotes" class="note muted" style="max-height:110px;overflow:auto"></div></details>
+      <p class="note muted" style="margin-bottom:0">Imported scopes are added next to your existing scopes. The current configuration is backed up first. <b>Stop the Windows DHCP service</b> after importing, so the two servers don't both hand out addresses.</p></div></div>`,
+    buttons:[{label:"Import",def:true,close:false,id:"ibtn",fn:async ctx=>{
+        if (!data) throw new Error("Choose the export file first.");
+        const scopes = ctx.$$("#itab input:checked").map(i=>i.value);
+        const r = await act("Importing from Windows", ()=>api("POST","/api/import/apply",{xml, scopes, server_options:ctx.$("#iso").checked, leases:ctx.$("#ile").checked}), "Import finished");
+        ctx.close();
+        await msgBox(`Import finished.\n\nScopes: ${r.scopes}\nReservations: ${r.reservations}\nLeases: ${r.leases}${r.lease_errors?` (${r.lease_errors} could not be added)`:""}${r.lease_note?`\n\n${r.lease_note}`:""}\n\nRemember to stop or disable the DHCP service on the Windows server.`,"info");
+        S.expanded.add("v4"); select("v4");
+      }},{label:"Cancel",value:null}],
+    onShow: ctx => {
+      ctx.$('[data-id="ibtn"]').disabled = true;
+      ctx.$("#ifile").onchange = async () => {
+        const f = ctx.$("#ifile").files[0]; if (!f) return;
+        try {
+          xml = await readWinFile(f);
+          data = await api("POST","/api/import/preview",{xml});
+        } catch(e){ data=null; return msgBox(e.message,"err"); }
+        ctx.$("#ist1").style.display="none"; ctx.$("#ist2").style.display="";
+        ctx.$("#itab").innerHTML = `<thead><tr><th></th><th>Scope</th><th>Name</th><th>Range</th><th>Reserv.</th><th>Options</th><th>Leases</th><th>Status</th></tr></thead><tbody>` +
+          data.scopes.map(s=>{ const bad = s.conflict||s.error; return `<tr><td style="display:table-cell"><input type="checkbox" value="${esc(s.key)}" ${bad?"disabled":"checked"}></td>
+            <td>${esc(s.subnet)}</td><td>${esc(s.scope.name)}</td><td>${esc(s.scope.start)} - ${esc(s.scope.end)}</td><td>${s.scope.reservations.length}</td>
+            <td>${s.scope.options.length}</td><td>${s.leases.length}</td><td style="color:${bad?"#c00":"#060"};white-space:normal">${esc(bad || (s.scope.active?"Ready (active)":"Ready (inactive)"))}</td></tr>`; }).join("") + "</tbody>";
+        ctx.$("#isol").textContent = data.server_options.length ? data.server_options.map(o=>`${pad3(o.code)} ${optMeta(o).label} = ${o.data}`).join("; ") : "none";
+        if (!data.server_options.length) { ctx.$("#iso").checked=false; ctx.$("#iso").disabled=true; }
+        ctx.$("#inotes_s").textContent = `Notes (${data.notes.length})`;
+        ctx.$("#inotes").innerHTML = data.notes.map(n=>`<div>• ${esc(n)}</div>`).join("") || "No problems found.";
+        ctx.$('[data-id="ibtn"]').disabled = false;
+      };
+    }});
+}
+/* ===================================================================
+   DHCP Failover (Kea High Availability)
+   =================================================================== */
+function failoverTabHtml(){
+  const f = S.ov.failover || {};
+  if (!f.enabled) return `<p class="note">This server is not in a failover relationship.</p>
+    <p class="note">Failover keeps DHCP running when one server is down: two servers share the leases and keep the same scopes, options and reservations.</p>
+    <button class="btn" id="fowiz">Configure Failover...</button>`;
+  const ok = f.local_state==="load-balancing" || f.local_state==="hot-standby";
+  return `<table class="kv">
+    <tr><td>Partner server</td><td><b>${esc(f.peer_name)}</b> (${esc(f.peer_ip)})</td></tr>
+    <tr><td>Mode</td><td>${f.mode==="load-balancing"?"Load balance (50% / 50%)":"Hot standby"}</td></tr>
+    <tr><td>This server's role</td><td>${esc(f.role==="primary"?"Primary":f.role==="standby"?"Standby":"Secondary")}</td></tr>
+    <tr><td>This server's state</td><td style="color:${ok?"#060":"#b36b00"}"><b>${esc(f.local_state_text||"Unknown (DHCP service not running)")}</b></td></tr>
+    <tr><td>Partner server's state</td><td>${esc(f.partner_state_text||"Unknown")}</td></tr>
+    <tr><td>Automatic takeover after</td><td>${f.takeover} seconds without contact</td></tr>
+    <tr><td>Configuration last replicated</td><td>${f.last_sync?esc(fmtDate(f.last_sync)):"—"}</td></tr>
+    ${f.sync_error?`<tr><td>Replication problem</td><td style="color:#c00;white-space:normal">${esc(f.sync_error)}</td></tr>`:""}</table>
+    <p class="note muted">Changes to scopes, reservations and options made on either server are copied to the partner automatically. Leases are shared continuously by Kea.</p>
+    <div class="row"><button class="btn" id="forep">Replicate Now</button><button class="btn" id="fodel">Delete Failover...</button></div>`;
+}
+function bindFailoverTab(ctx){
+  const w=ctx.$("#fowiz"), r=ctx.$("#forep"), d=ctx.$("#fodel");
+  if (w) w.onclick = () => { ctx.close(null); failoverWizard(); };
+  if (r) r.onclick = async () => { await replicateNow(); ctx.close(null); serverProps("Failover"); };
+  if (d) d.onclick = async () => { ctx.close(null); deleteFailover(); };
+}
+async function replicateNow(){
+  await act("Replicating configuration to the partner", ()=>api("POST","/api/failover/replicate"), "Configuration replicated");
+}
+async function deleteFailover(){
+  const f = S.ov.failover;
+  if (!await confirmBox(`Delete the failover relationship with ${f.peer_name}?\n\nLike on Windows, the scopes are removed from the partner server ${f.peer_name}, so only this server keeps handing out addresses. This server keeps all its scopes and leases.`,"warn")) return;
+  const r = await act("Deleting failover", ()=>api("POST","/api/failover/remove"), "Failover deleted");
+  if (r.warning) msgBox(r.warning,"warn");
+}
+async function failoverWizard(){
+  const W = {address:"", port:+location.port || (location.protocol==="https:"?443:80), password:"", mode:"load-balancing", takeover:60, info:null, my_ip:"", peer_ip:""};
+  const pages = ["welcome","partner","mode","confirm"];
+  let p = 0;
+  const mask=document.createElement("div"); mask.className="mask";
+  const dlg=document.createElement("div"); dlg.className="dlg";
+  dlg.innerHTML=`<div class="dt"><span>Configure Failover</span><span class="x">&#10005;</span></div><div class="wz"></div>`;
+  mask.appendChild(dlg); document.body.appendChild(mask);
+  const wz=$(".wz",dlg), close=()=>mask.remove(), c={$:s=>dlg.querySelector(s)};
+  $(".x",dlg).onclick=close;
+  const hdr=(t,s)=>`<div class="wzh"><div style="flex:1"><h3>${t}</h3><p>${s}</p></div>${I.server.replace('width="16" height="16"','width="40" height="40"')}</div>`;
+  const nScopes = S.ov.scopes.length;
+  let collect = async () => {};
+  const render = () => {
+    const pg = pages[p]; let h = "";
+    if (pg==="welcome") h=`<div class="wzw"><div class="side">${I.dhcp.replace('width="16" height="16"','width="64" height="64"')}</div><div class="ct">
+      <h2>Configure Failover</h2><p class="note">This wizard sets up DHCP failover between this server and a second server running DHCP Manager.</p>
+      <p class="note">Both servers share their leases continuously and keep the same scopes, options and reservations. If one server stops, the other serves all clients.</p>
+      <p class="note"><b>Before you start:</b> install this package on the second server and choose a console password there.</p></div></div>`;
+    if (pg==="partner") h=hdr("Specify the partner server to use for failover","Enter the second server and the password of its DHCP Manager console.")+`<div class="wzb">
+      <div class="row"><label class="l">Partner server:</label><input type="text" id="fa" style="width:220px" value="${esc(W.address)}" placeholder="IP address or host name"></div>
+      <div class="row"><label class="l">Console port:</label><input type="number" id="fp" value="${W.port}" style="width:80px"></div>
+      <div class="row"><label class="l">Console password:</label><input type="password" id="fw" style="width:220px" value="${esc(W.password)}"></div>
+      <p class="note muted">The password is only used now, to set up the relationship. The two servers then use a generated shared secret.</p></div>`;
+    if (pg==="mode") { const i=W.info; h=hdr("Create a new failover relationship",`Partner: ${esc(i.hostname)} (Kea ${i.kea_running?"running":"not running"})`)+`<div class="wzb">
+      <div class="row"><label class="l">Mode:</label><select id="fm"><option value="load-balancing" ${W.mode==="load-balancing"?"selected":""}>Load balance</option><option value="hot-standby" ${W.mode==="hot-standby"?"selected":""}>Hot standby</option></select></div>
+      <div class="note muted" id="fmd" style="margin-left:128px"></div>
+      <div class="row"><label class="l">This server's IP:</label><select id="fmi">${W.my_ips.map(x=>`<option ${x===W.my_ip?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
+      <div class="row"><label class="l">Partner's IP:</label><input type="text" class="ipf" id="fpi" value="${esc(W.peer_ip)}"></div>
+      <div class="row"><label class="l">Take over after:</label><input type="number" id="ft" min="10" max="3600" value="${W.takeover}" style="width:80px"> seconds without contact (Windows: Maximum Client Lead Time)</div>
+      <p class="note muted">The servers talk to each other on TCP port 8001 and the console port (${+location.port||80}). If a firewall is active, these are opened automatically for the partner only.</p></div>`; }
+    if (pg==="confirm") { const i=W.info; h=`<div class="wzw"><div class="side">${I.dhcp.replace('width="16" height="16"','width="64" height="64"')}</div><div class="ct">
+      <h2>Completing the Configure Failover wizard</h2>
+      <table class="kv"><tr><td>Partner server</td><td>${esc(i.hostname)} (${esc(W.peer_ip)})</td></tr><tr><td>Mode</td><td>${W.mode==="load-balancing"?"Load balance 50% / 50%":"Hot standby (this server active)"}</td></tr>
+      <tr><td>Scopes replicated</td><td>${nScopes} (all scopes of this server)</td></tr><tr><td>Takeover after</td><td>${W.takeover} seconds</td></tr></table>
+      ${i.scopes?`<p class="note" style="color:#b36b00"><b>Warning:</b> ${esc(i.hostname)} currently has ${i.scopes} scope(s) of its own. They will be replaced by this server's scopes.</p>`:""}
+      ${i.ha_available&&W.info.ha_available_here?"":`<p class="note" style="color:#c00">The Kea high-availability module is missing on ${i.ha_available?"this server":esc(i.hostname)}.</p>`}
+      <p class="note">Click Finish to set up failover.</p></div></div>`; }
+    const last = pg==="confirm";
+    wz.innerHTML = h + `<div class="wzf"><button class="btn" id="wb" ${p===0?"disabled":""}>&lt; Back</button><button class="btn def" id="wnx">${last?"Finish":"Next &gt;"}</button><button class="btn" id="wc">Cancel</button></div>`;
+    c.$("#wc").onclick=close; c.$("#wb").onclick=()=>{ p--; render(); };
+    c.$("#wnx").onclick=async()=>{ const b=c.$("#wnx"); b.disabled=true; document.body.style.cursor="progress";
+      try { await collect(); if (last) return await finish(); p++; render(); } catch(e){ msgBox(e.message,"err"); }
+      finally { document.body.style.cursor=""; if (document.body.contains(b)) b.disabled=false; } };
+    collect = async () => {};
+    if (pg==="partner") collect = async () => {
+      W.address=c.$("#fa").value.trim(); W.port=+c.$("#fp").value||80; W.password=c.$("#fw").value;
+      if (!W.address) throw new Error("Enter the partner server's IP address or host name.");
+      setStatus("Contacting the partner server…");
+      W.info = await api("POST","/api/failover/probe",{address:W.address, port:W.port, password:W.password});
+      W.my_ip=W.info.my_ip; W.peer_ip=W.info.peer_ip; W.my_ips=W.info.my_ips.length?W.info.my_ips:[W.info.my_ip];
+      setStatus("Ready");
+    };
+    if (pg==="mode") {
+      const md=()=>c.$("#fmd").textContent = c.$("#fm").value==="load-balancing" ? "Both servers answer clients; each handles about half of them." : "This server answers all clients; the partner only takes over when this server is down.";
+      c.$("#fm").onchange=md; md();
+      collect = async () => { W.mode=c.$("#fm").value; W.my_ip=c.$("#fmi").value; W.peer_ip=c.$("#fpi").value.trim(); W.takeover=+c.$("#ft").value||60;
+        if (!isIp(W.peer_ip)) throw new Error("Enter the partner's IP address."); if (W.my_ip===W.peer_ip) throw new Error("The two servers need different IP addresses."); };
+    }
+    { const f=wz.querySelector(".wzb input:not([disabled])"); f?f.focus():c.$("#wnx").focus(); }
+  };
+  dlg.addEventListener("keydown", e=>{ if(e.key==="Escape") close(); if(e.key==="Enter"&&e.target.tagName==="INPUT"){ e.preventDefault(); c.$("#wnx").click(); } });
+  const finish = async () => {
+    try { await act("Configuring failover", ()=>api("POST","/api/failover/create",{address:W.address, port:W.port, password:W.password, mode:W.mode,
+      my_ip:W.my_ip, peer_ip:W.peer_ip, takeover:W.takeover}), "Failover configured"); } catch(e){ return; }
+    close();
+    await msgBox(`Failover with ${W.info.hostname} is configured.\n\nThe servers now synchronize their leases; within about half a minute both should show "Normal" on the Failover tab (IPv4 › Properties).`,"info");
+  };
+  render();
+}
+async function addServerDlg(){
+  const f = (S.ovs.local||{}).failover || {};
+  await dialog({title: S.console==="dns" ? "Connect to DNS Server" : "Add Server", width:430, body:`<div style="width:400px">
+    <p class="note" style="margin-top:0">Add another server running DHCP/DNS Manager to this console. You can then manage its DHCP and DNS here, side by side with this server.</p>
+    <div class="row"><label class="l">Server:</label><input type="text" id="asa" style="flex:1" placeholder="IP address or host name"></div>
+    <div class="row"><label class="l">Console port:</label><input type="number" id="asp" value="${+location.port || (location.protocol==="https:"?443:80)}" style="width:80px"></div>
+    <div class="row"><label class="l">Console password:</label><input type="password" id="asw" style="flex:1"></div>
+    <p class="note muted">The password of the other server's console is used once; the servers then use a generated key. ${f.enabled?`Your failover partner ${esc(f.peer_name)} is shown automatically.`:""}</p></div>`,
+    buttons:[{label:"OK",def:true,fn:async ctx=>{
+      const address=ctx.$("#asa").value.trim(); if(!address) throw new Error("Enter the server's IP address or host name.");
+      setStatus("Connecting…");
+      const r = await api("POST","/api/servers",{address, port:+ctx.$("#asp").value||80, password:ctx.$("#asw").value});
+      await refresh(); select(r.id+"~"+(S.console==="dns"?"dsrv":"srv"));
+      setStatus("Server added");
+    }},{label:"Cancel",value:null}]});
+}
+async function removeServer(x){
+  if (!await confirmBox(`Remove ${x.name} from this console?\n\nNothing changes on that server itself.`)) return;
+  await api("DELETE","/api/servers/"+x.id);
+  S.srv = "local"; S.sel = S.console==="dns" ? "dnsroot" : "root";
+  await refresh();
+}
+function about(){
+  msgBox(`DHCP Manager ${S.ov.app_version}\nA Windows-style management console for ISC Kea DHCP.\n\nServer: ${S.ov.fqdn}\nDHCP service: ${S.ov.service.version||"not running"}`,"info",[{label:"OK",def:true}],"About DHCP Manager");
+}
+function helpDlg(){
+  dialog({title:"DHCP Help", width:560, body:`<div class="note" style="user-select:text">
+    <b>Getting started</b><br>Right-click <b>IPv4</b> and choose <b>New Scope…</b> to create an address range. The wizard asks for the range, exclusions, lease duration, gateway and DNS servers.<br><br>
+    <b>Reservations</b><br>Open a scope's <b>Address Leases</b>, right-click a client and choose <b>Add to Reservation</b>, or right-click <b>Reservations › New Reservation</b>.<br><br>
+    <b>Options</b><br>Scope options apply to one scope and override server options. Right-click <b>Scope Options</b> or <b>Server Options</b> › <b>Configure Options</b>.<br><br>
+    <b>Service</b><br>Right-click the server › <b>All Tasks</b> to start, stop, pause or restart the DHCP service. <b>Pause</b> stops answering clients without stopping the service.<br><br>
+    <b>Safety</b><br>Every change is checked by Kea before it is applied, and the previous configuration is backed up automatically (server › <b>Backup…</b>).<br><br>
+    <b>Keys</b>: F5 refresh · Delete · Enter = properties · arrow keys in the tree.</div>`, buttons:[{label:"OK",def:true}]});
+}
+
+/* ===================================================================
+   Global keys + boot
+   =================================================================== */
+document.addEventListener("keydown", e => {
+  if ($(".mask")) return;
+  if (e.key==="F5") { e.preventDefault(); refresh(); }
+  if (e.altKey && e.key==="ArrowLeft") $("#toolbar .tb")?.click();
+});
+async function switchConsole(c){
+  if (c===S.console) return;
+  S.saved[S.console] = {sel:S.sel, srv:S.srv, expanded:S.expanded, hist:S.hist, fwd:S.fwd};
+  S.console = c;
+  const st = S.saved[c] || (c==="updates" ? {sel:"upd", srv:"local", expanded:new Set(["updroot","local~ugrp"]), hist:[], fwd:[]} : c==="status" ? {sel:"sov", srv:"local", expanded:new Set(["statroot","local~sgrp"]), hist:[], fwd:[]} : c==="ad" ? {sel:"adom", srv:"local", expanded:new Set(["adroot","local~adom"]), hist:[], fwd:[]} : c==="dns" ? {sel:"dsrv", srv:"local", expanded:new Set(["dnsroot","local~dsrv","local~fwd","local~rev"]), hist:[], fwd:[]}
+                                      : {sel:"srv", srv:"local", expanded:new Set(["root","local~srv","local~v4"]), hist:[], fwd:[]});
+  Object.assign(S, st); S.listSel = new Set();
+  $$(".cons span").forEach(x=>x.classList.toggle("on", x.dataset.c===c));
+  $("#tTitle").textContent = c==="dns" ? "DNS Manager" : c==="ad" ? "Active Directory Users and Computers" : c==="status" ? "System Status" : c==="updates" ? "Updates" : "DHCP";
+  $("#tIcon").innerHTML = c==="dns" ? I.dnsRoot : c==="ad" ? I.adRoot : c==="status" ? I.statRoot : c==="updates" ? I.updates : I.dhcp;
+  try { localStorage.setItem("km-console", c); } catch(e){}
+  D.innerHTML = ""; $("#tree").innerHTML = "";
+  await refresh();
+}
+$$(".cons span").forEach(x => x.onclick = () => switchConsole(x.dataset.c));
+async function start(){
+  $("#app").style.display="flex";
+  $("#tIcon").innerHTML = I.dhcp;
+  let c = "dhcp"; try { c = localStorage.getItem("km-console") || "dhcp"; } catch(e){}
+  if (c==="dns" || c==="ad" || c==="status" || c==="updates") { await switchConsole(c); } else
+  await refresh();
+  setInterval(()=>{ $("#sbTime").textContent=new Date().toLocaleTimeString(); }, 30000);
+}
+(async () => {
+  try { const s = await api("GET","/api/session"); if (s.authenticated) start(); else showLogin(); }
+  catch(e){ showLogin(); }
+})();
+</script>
+<script src="dns.js"></script>
+<script src="ad.js"></script>
+<script src="status.js"></script>
+<script src="updates.js"></script>
+<script>
+function themeMode(){ try { return localStorage.getItem("km-theme") || "auto"; } catch(e){ return "auto"; } }
+function applyTheme(){ const m = themeMode(), dark = m==="dark" || (m==="auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const b = document.getElementById("themeBtn");
+  if (b) b.innerHTML = dark
+    ? `<svg width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3"/></g></svg>`
+    : `<svg width="15" height="15" viewBox="0 0 16 16"><path d="M13.5 10.2A6 6 0 0 1 5.8 2.5a6 6 0 1 0 7.7 7.7z" fill="currentColor"/></svg>`;
+  if (b) b.title = dark ? "Switch to light mode" : "Switch to dark mode"; }
+function setTheme(m){ try { localStorage.setItem("km-theme", m); } catch(e){} applyTheme(); }
+document.getElementById("themeBtn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme==="dark" ? "light" : "dark"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (themeMode()==="auto") applyTheme(); });
+applyTheme();
+</script>
+</body>
+</html>
