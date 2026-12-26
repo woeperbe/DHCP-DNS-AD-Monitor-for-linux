@@ -12,6 +12,8 @@ Console buttons: `DHCP | DNS | AD | Status | Updates`
 
 Plain Python 3 standard library, no extra packages; it talks to Kea, BIND and Samba with their own tools.
 
+An example of a complete setup (two domain controllers with DHCP failover and a Samba file server) is drawn in [docs/system-schematic.html](docs/system-schematic.html). Download it and open it in a browser.
+
 It runs on the server itself. You open it from any browser on your network.
 
 ## Install
@@ -238,3 +240,7 @@ The addresses 192.168.1.3 / 192.168.1.4 at the top of both scripts are the DNS s
 ## Uninstall
 
 `sudo bash uninstall.sh` removes the console only. DHCP and DNS keep running with their current configuration.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
